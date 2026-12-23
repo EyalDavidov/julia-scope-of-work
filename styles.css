@@ -109,3 +109,116 @@
   .studio.addendums-studio .addendum-wizard .addendum-flow-actions .studio-primary-btn { flex: 1; justify-content: center; max-width: 200px; text-align: center; }
   .studio.addendums-studio .addendum-wizard .addendum-mobile-preview-link { margin-bottom: 12px; }
 }
+
+/* ---------- Wizard frame: steps stay on top, actions fill the bottom ---------- */
+
+/* clip, not hidden: hidden would create a scroll container and break position: sticky. */
+.studio.addendums-studio { overflow-x: clip; }
+
+/* Keep a focused field out from under the two sticky bars. */
+html:has(.addendum-wizard) { scroll-padding: 88px 0 96px; }
+.studio.addendums-studio .addendum-wizard :is(h2, h3, h4) { scroll-margin-top: 88px; }
+
+.studio.addendums-studio .studio-shell .pjw.addendum-wizard {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 100dvh;
+  /* The kit reserves 100px here on phones with !important, which would lift the footer off the edge. */
+  padding-bottom: 0 !important;
+}
+.studio.addendums-studio .studio-shell:has(.addendum-wizard) { padding-bottom: 0; }
+.studio.addendums-studio .addendum-wizard .addendum-stepper { position: sticky; top: 0; z-index: 6; }
+.studio.addendums-studio .addendum-wizard .addendum-flow-footer {
+  margin-block: auto 0;
+  padding-block: 14px max(14px, env(safe-area-inset-bottom));
+  border-top: 0;
+  background: none;
+  box-shadow: none;
+}
+.studio.addendums-studio .addendum-wizard fieldset { margin: 0 0 28px; }
+
+/* The bars reach both screen edges while their content stays aligned with the form. */
+.studio.addendums-studio .addendum-wizard :is(.addendum-stepper, .addendum-flow-footer)::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(50% - 50vw);
+  z-index: -1;
+  background: var(--studio-surface);
+}
+.studio.addendums-studio .addendum-wizard .addendum-stepper::before { border-bottom: 1px solid var(--studio-hairline); }
+.studio.addendums-studio .addendum-wizard .addendum-flow-footer::before { border-top: 1px solid var(--studio-hairline-strong); }
+.studio.addendums-studio .addendum-wizard .addendum-wizard-header { border-bottom: 0; }
+.studio.addendums-studio .addendum-wizard .addendum-step-intro { margin-top: 24px; }
+
+.studio.addendums-studio .addendum-wizard .addendum-wizard-header button { flex-shrink: 0; white-space: nowrap; }
+.studio.addendums-studio .addendum-wizard .scope-retry { padding: 4px 14px; }
+
+.scope-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 50;
+  margin: 0;
+  padding: 12px 20px;
+  border-radius: 999px;
+  background: var(--studio-text);
+  color: var(--studio-surface);
+  font-size: 15px;
+  font-weight: 600;
+  transform: translateX(-50%);
+}
+/* Stays in the page while empty, so screen readers announce the text when it arrives. */
+.scope-toast:empty { padding: 0; }
+
+/* ---------- Customer ---------- */
+
+.studio.addendums-studio .addendum-wizard .scope-card-title { margin: 0 0 16px; font-size: 18px; letter-spacing: -0.01em; }
+.studio.addendums-studio .addendum-wizard input[type="date"] { cursor: pointer; }
+
+/* ---------- Workspace ---------- */
+
+.studio.addendums-studio .studio-breadcrumb ol { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 16px 32px 0; list-style: none; font-size: 14px; color: var(--studio-text-soft); }
+.studio.addendums-studio .studio-breadcrumb li { display: flex; align-items: center; gap: 6px; }
+
+.studio.addendums-studio .addendums-landing .addendums-page-nav a { min-height: 44px; padding: 0; font-size: 14px; }
+.studio.addendums-studio .addendums-landing .addendums-page-nav a:first-child { border-bottom: 0; color: inherit; }
+.studio.addendums-studio .addendums-landing .addendums-page-nav a:hover { color: var(--studio-accent-text); text-decoration: underline; text-underline-offset: 4px; }
+
+.studio.addendums-studio .addendums-landing :is(p, .studio-pill, .studio-outline-btn, .addendums-assets-eyebrow, .addendums-assets-badge, .addendums-assets-count, .addendums-assets-panel-count) { font-size: 13px; }
+.studio.addendums-studio .addendums-landing .addendums-heading p { font-size: 15px; }
+.studio.addendums-studio .addendums-landing :is(.addendums-section-heading, .addendum-gallery-heading) h2 { font-size: 20px; }
+.studio.addendums-studio .addendums-landing .addendums-documents { margin-bottom: 36px; }
+.studio.addendums-studio .addendums-landing .addendums-tools nav button { min-height: 44px; font-size: 13px; }
+
+/* The kit draws this layer over the row but turns its clicks off. The title's link covers the whole row, so it stays one real link for keyboard and new-tab. */
+.studio.addendums-studio .addendums-landing .addendums-list li { position: relative; min-height: 64px; }
+.studio.addendums-studio .addendums-landing .addendums-list li:hover { background: var(--studio-surface-inset); }
+.studio.addendums-studio .addendums-landing .addendum-row-title { font-size: 16px; font-weight: 600; }
+.studio.addendums-studio .addendums-landing .addendum-row-title::after { content: ""; position: absolute; inset: 0; pointer-events: auto; }
+.studio.addendums-studio .addendums-landing .addendum-row-title:focus-visible { outline: 0; }
+.studio.addendums-studio .addendums-landing .addendum-row-title:focus-visible::after { outline: 2px solid var(--studio-accent); outline-offset: -2px; }
+.studio.addendums-studio .addendums-landing .addendum-row-actions > :not(.studio-pill) { position: relative; z-index: 1; }
+.studio.addendums-studio .addendums-landing .addendums-list small { font-size: 13px; }
+
+.studio.addendums-studio .addendums-landing :is(.scope-template-card span, .addendum-gallery [role="status"]) { font-size: 13px; }
+.studio.addendums-studio .addendums-landing .scope-template-card > span:nth-child(2) { margin-top: 0; font-size: 17px; }
+.studio.addendums-studio .addendums-landing .scope-template-card > .scope-template-description { min-height: 0; font-size: 14px; }
+
+@media (max-width: 700px) {
+  .studio.addendums-studio .addendum-wizard .addendum-stepper ol { padding-bottom: 6px; }
+  .studio.addendums-studio .addendum-wizard .scope-step-count { margin: 8px 0 0; }
+  .studio.addendums-studio .addendum-wizard .addendum-customer-editor .pjw-grid2 { grid-template-columns: minmax(0, 1fr); }
+  .studio.addendums-studio .addendum-wizard .addendum-flow-actions .studio-primary-btn { max-width: none; }
+
+  .studio.addendums-studio .studio-breadcrumb ol { padding: 12px 16px 0; }
+  .studio.addendums-studio .addendums-main.addendums-landing { padding-top: 16px; }
+  .studio.addendums-studio .addendums-landing .addendums-heading { gap: 12px; margin-bottom: 12px; }
+  .studio.addendums-studio .addendums-landing .addendums-heading h1 { font-size: 26px; }
+  .studio.addendums-studio .addendums-landing .addendums-heading p { display: none; }
+  .studio.addendums-studio .addendums-landing .addendums-page-nav { display: none; }
+  .studio.addendums-studio .addendums-landing .addendums-tools nav { max-width: 100%; overflow-x: auto; }
+  .studio.addendums-studio .addendums-landing .addendums-tools nav button { flex: none; }
+  .studio.addendums-studio .addendums-landing .scope-template-card { gap: 6px; padding: 16px; }
+  .studio.addendums-studio .addendums-landing .scope-template-top { display: none; }
+}

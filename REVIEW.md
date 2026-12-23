@@ -5,6 +5,8 @@
 - **Company defaults apply to new scopes only.** The UI copy contradicts itself on this. Existing drafts keep their own document settings, because the brief says saved drafts and settings survive refresh.
 - **No automatic finish date.** The Dates step said that choosing a start date sets the finish date one year later, but the code did not do this. One year does not suit a renovation scope, so the sentence was corrected and the finish date stays manual.
 
+- **One "Save & close" replaces "Save draft" and "Close".** Autosave already stores drafts. If the save fails, the scope stays open and offers Retry.
+
 ## Fixed bugs
 
 ### B1. Opening a saved scope changes it
@@ -110,6 +112,40 @@
 - **Impact:** saved notes cannot be reused.
 - **Root cause:** only this list was rendered inside the form instead of above the page (`portal`).
 - **Fix:** render it above the page, like the other lists.
+
+### Shared checks for B12 to B14
+
+- **Found by:** the author, by hand. Claude confirmed B12 and B13 in an automated browser, and B14 first by reading the code.
+- **Tests:** B12 in `tests/bugs.spec.ts`; B13 and B14 in `tests/design.spec.ts`. The B12 and B13 tests failed before the fix. The first B14 test failed for a wrong locator, so B14 has no confirmed failing run.
+- **Rerun:** the full suite passed at 1440x900 and 390x844, 60 of 60. Type check passed. `npm run build` was not run.
+- **Checked by:** Claude, in an automated browser, plus a review of the diff. Retest by hand by the author: not done yet.
+
+### B12. The payment due date is not a usable date field
+
+- **Steps:** Payments, Deposit & schedule, One payment, then open "Due date".
+- **Expected:** a normal field that opens a calendar.
+- **Observed:** a 96x22 px unstyled button. Its calendar opened as one long row over the form.
+- **Impact:** a due date is hard to set, above all on a phone.
+- **Root cause:** the bundled date picker has no styles in the package.
+- **Fix:** all scope dates share one native date field. A click anywhere on it opens the calendar.
+
+### B13. A scope opens only from its title text
+
+- **Steps:** in "Your scopes of work", click a row beside the title.
+- **Expected:** the scope opens.
+- **Observed:** nothing happened.
+- **Impact:** the list seems broken, and the title is a 21 px touch target.
+- **Root cause:** the link's layer covers the row, but the bundled styles turn off its clicks (`pointer-events: none`).
+- **Fix:** the layer receives clicks. It is still one real link, so keyboard and opening in a new tab work.
+
+### B14. "Decide later" jumps to the next payment section
+
+- **Steps:** Payments, Payment method, choose "Decide later".
+- **Expected:** the choice is marked and the manager stays in place, as with the other choices.
+- **Observed:** the page moved to Deposit & schedule.
+- **Impact:** the manager loses their place and cannot see what was chosen.
+- **Root cause:** this option alone called the navigation function.
+- **Fix:** it only sets the choice.
 
 ## Open issues
 

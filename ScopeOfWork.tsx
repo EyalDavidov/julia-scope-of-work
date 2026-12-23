@@ -83,6 +83,12 @@ function Workspace({
   const viewId = params.get("addendum");
   const [opening, setOpening] = useState(false);
   const [editorKey, setEditorKey] = useState(0);
+  const [confirmation, setConfirmation] = useState("");
+  useEffect(() => {
+    if (!confirmation) return;
+    const timer = window.setTimeout(() => setConfirmation(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [confirmation]);
   const activeId = useRef<string | null>(null);
   const navigate = (id: string | null, replace = false, scopeTemplateId?: string) => {
     const next = new URLSearchParams(params.toString());
@@ -313,7 +319,10 @@ function Workspace({
           starter={starter ?? undefined}
           canManage={selected ? edit : create}
           canEditExisting={edit}
-          onClose={() => navigate(null)}
+          onClose={(savedDraft) => {
+            if (savedDraft) setConfirmation("Saved to drafts");
+            navigate(null);
+          }}
           onSaved={(row) => {
             setSelected(row);
             setRows((previous) => [
@@ -349,14 +358,10 @@ function Workspace({
             )}
           </header>
           <nav className="addendums-page-nav" aria-label="Scope of Work sections">
-            <a href="#addendums-templates">Templates</a>
             <a href="#addendums-documents">Your scopes of work</a>
+            <a href="#addendums-templates">Templates</a>
             <a href="#addendums-settings">Defaults &amp; assets</a>
           </nav>
-          <div id="addendums-templates" className="addendums-template-launcher">
-            <ProjectScopeLauncher onChoose={template => navigate("new", false, template.id)} disabled={!create} />
-            <LegacyScopeLibrary />
-          </div>
           <section id="addendums-documents" className="addendums-documents" aria-labelledby="addendums-documents-heading">
             <header className="addendums-section-heading">
               <h2 id="addendums-documents-heading" className="addendums-drafts-heading">Your scopes of work</h2>
@@ -501,9 +506,14 @@ function Workspace({
               </OutlineButton>
             )}
           </section>
+          <div id="addendums-templates" className="addendums-template-launcher">
+            <ProjectScopeLauncher onChoose={template => navigate("new", false, template.id)} disabled={!create} />
+            <LegacyScopeLibrary />
+          </div>
           <AddendumSavedSettings/>
         </main>
       )}
+      <p role="status" className="scope-toast">{confirmation}</p>
     </StudioRoot>
   );
 }
@@ -522,6 +532,23 @@ function relativeUpdated(value: string) {
 }
 
 // Five-step Scope of Work wizard
+/** The browser's own date field. A click anywhere opens the calendar, not only on its small icon. */
+function DateInput({ onChange, ...props }: { label: string; "aria-label": string; value: string; onChange: (value: string) => void }) {
+  return (
+    <TextField
+      {...props}
+      type="date"
+      onChange={(event) => onChange(event.currentTarget.value)}
+      onClick={(event) => {
+        try {
+          event.currentTarget.showPicker();
+        } catch {
+          // Older browsers have no showPicker; the field still works by typing.
+        }
+      }}
+    />
+  );
+}
 function ScopeStatus({ status }: { status: string }) {
   const known = {
     draft: { label: "Draft", tone: "grey" },
@@ -535,8 +562,8 @@ function ScopeStatus({ status }: { status: string }) {
 const AddendumWizardSteps = [
   {
     name: "Customer",
-    title: "Who is this scope of work for?",
-    hint: "Choose an existing customer or enter their details.",
+    title: "Start with a title and a customer",
+    hint: "The title is how you will find this scope later.",
   },
   {
     name: "Work & dates",
@@ -593,7 +620,8 @@ const emptyData: PreJobDataValue = {
   starter?: AddendumStarter;
   canManage: boolean;
   canEditExisting: boolean;
-  onClose: () => void;
+  /** `savedDraft` is true when this visit left a saved draft behind. */
+  onClose: (savedDraft: boolean) => void;
   onSaved: (row: JobAddendum) => void;
 }) {
   const mounted = useRef(true);
@@ -684,10 +712,7 @@ const emptyData: PreJobDataValue = {
   const sent = record?.status.toLowerCase() === "sent";
   const dirty = () =>
     JSON.stringify({ state: st, logo, title, appearance }) !== baseline.current;
-  const close = () => {
-    if (dirty()) setCloseConfirm(true);
-    else onClose();
-  };
+  const savedThisVisit = useRef(false);
   const navigationGuard = useUnsavedNavigationGuard(dirty);
   const [closeConfirm, setCloseConfirm] = useState(false);
   const [documentSection, setDocumentSection] = useState<AddendumDocumentSection>("brand");
@@ -870,6 +895,7 @@ const emptyData: PreJobDataValue = {
           payload: payload(),
         });
     if (!mounted.current) return next;
+    savedThisVisit.current = true;
     setRecord(next);
     setAutoSaveError(false);
     baseline.current = JSON.stringify({ state: st, logo, title, appearance });
@@ -940,6 +966,38 @@ const emptyData: PreJobDataValue = {
     autoSaving,
     autoSaveError,
   ]);
+  const saveAndClose = async () => {
+    if (!dirty()) {
+      onClose(savedThisVisit.current && record?.status.toLowerCase() === "draft");
+      return;
+    }
+    // While a delivery is unresolved, saving could change the version that was sent.
+    if (!canManage || sent || deliveryUncertain) {
+      setCloseConfirm(true);
+      return;
+    }
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      await save();
+      onClose(true);
+    } catch (error) {
+      if ((error as { response?: { status: number } }).response?.status === 409) setConflicted(true);
+      setAutoSaveError(true);
+      setCloseConfirm(true);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  };
+  // Like Create below, a press during autosave waits for it instead of being lost.
+  const [closeRequested, setCloseRequested] = useState(false);
+  useEffect(() => {
+    if (!closeRequested || autoSaving || busy) return;
+    setCloseRequested(false);
+    void saveAndClose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closeRequested, autoSaving, busy]);
   const createDocument = () =>
     run(async () => {
       const saved = await save();
@@ -994,7 +1052,7 @@ const emptyData: PreJobDataValue = {
                 {autoSaving
                   ? "Saving draft…"
                   : autoSaveError
-                    ? "Changes not saved. Use Save draft to retry."
+                    ? "Changes not saved"
                     : dirty()
                       ? "Unsaved changes"
                       : record
@@ -1002,10 +1060,15 @@ const emptyData: PreJobDataValue = {
                         : "Draft saves automatically when you add details"}
               </p>
             )}
+            {autoSaveError && !conflicted && (
+              <OutlineButton className="scope-retry" disabled={busy || autoSaving} onClick={() => void run(async () => { await save(); })}>
+                Retry
+              </OutlineButton>
+            )}
             </div>
           </div>
-          <OutlineButton onClick={close} disabled={busy || autoSaving}>
-            Close
+          <OutlineButton onClick={() => setCloseRequested(true)} disabled={busy || closeRequested}>
+            {canManage && !sent ? "Save & close" : "Close"}
           </OutlineButton>
         </header>
         {sent && (
@@ -1351,27 +1414,6 @@ const emptyData: PreJobDataValue = {
               {prepared.current?.recipient || st.email || "your customer"}
             </span>
           )}
-          {canManage && !sent && (
-            <OutlineButton
-              className="addendum-save-draft"
-              disabled={busy || autoSaving || conflicted || deliveryUncertain}
-              onClick={() =>
-                void run(async () => {
-                  await save();
-                  setNotice("Draft saved.");
-                })
-              }
-            >
-              {busy ? (
-                "Working…"
-              ) : (
-                <>
-                  <span className="addendum-label-wide">Save draft</span>
-                  <span className="addendum-label-phone">Save</span>
-                </>
-              )}
-            </OutlineButton>
-          )}
           <div className="addendum-flow-actions">
             {canManage && !sent && tab > 0 && (
               <OutlineButton
@@ -1479,11 +1521,14 @@ const emptyData: PreJobDataValue = {
               title,
               appearance,
             });
-            onClose();
+            onClose(false);
           }}
-          title="Discard unsaved changes?"
-          message="Your last saved scope of work remains available."
-          confirmLabel="Discard changes"
+          title="Close without saving?"
+          message={conflicted
+            ? "This draft was changed in another tab, so your latest changes could not be saved. The other version is kept."
+            : "Your latest changes could not be saved. Keep editing and use Retry, or close and lose them."}
+          cancelLabel="Keep editing"
+          confirmLabel="Close without saving"
           tone="destructive"
           trapFocus
         />
@@ -1995,22 +2040,22 @@ type AddendumStarter = import("@/lib/addendums").AddendumPayload & {
         <div className={projectScopeLauncherStyles.grid}>
           {visible.map((template) => {
             const sections = template.scopeDefinition?.sections;
-            const highlights = (sections?.length ? sections.map(section => section.title) : template.items.map(item => item.name)).filter(Boolean);
+            const highlights = (sections?.length ? sections.map(section => section.title) : template.items.map(item => item.name)).filter(title => title && title !== template.name);
             const variables = template.scopeDefinition?.variables ?? [];
             return <button
               key={template.id}
               type="button"
-              className={projectScopeLauncherStyles.card}
+              className={`${projectScopeLauncherStyles.card} scope-template-card`}
               disabled={disabled}
               onClick={() => onChoose(template)}
               aria-label={`Use ${template.name} template`}
             >
-              <span className={projectScopeLauncherStyles.cardTop}>
+              <span className={`${projectScopeLauncherStyles.cardTop} scope-template-top`}>
                 <span className={projectScopeLauncherStyles.icon}><TbFileDescription size={24} aria-hidden="true" /></span>
                 <span className={projectScopeLauncherStyles.badge}>{template.scope === "PERSONAL" ? "Personal template" : "Company template"}</span>
               </span>
               <span className={projectScopeLauncherStyles.name}>{template.name}</span>
-              <span className={projectScopeLauncherStyles.description}>{template.description || "A starting scope you can tailor to this job."}</span>
+              <span className={`${projectScopeLauncherStyles.description} scope-template-description`}>{template.description || "A starting scope you can tailor to this job."}</span>
               {highlights.length > 0 && <span className={projectScopeLauncherStyles.highlights}>
                 {highlights.slice(0, 3).map((label, index) => <span key={index}><TbCheck size={14} aria-hidden="true" /><span>{label}</span></span>)}
                 {highlights.length > 3 && <span className={projectScopeLauncherStyles.more}>+{highlights.length - 3} more included</span>}
@@ -2326,6 +2371,7 @@ function PlacesField({label, value, onChange}: {label: string; value: string; on
   return (
     <>
       <div className="pjw-card">
+        {mode === "addendum" && <h3 className="scope-card-title">Who is this scope of work for?</h3>}
         {/* The search and its results are one focus area, so Tab can move into the list. */}
         <div
           style={{ display: 'contents' }}
@@ -2434,8 +2480,8 @@ function PlacesField({label, value, onChange}: {label: string; value: string; on
           <div data-pjw-validation-key="customer.lastName">
             <TextField label="Last name" required={mode === "contract"} value={st.lastName} error={issueMessage(issues, 'customer.lastName')} onChange={(e) => set({ lastName: e.target.value })} />
           </div>
-          <TextField label="Email" type="email" value={st.email} onChange={(e) => set({ email: e.target.value })} />
-          <TextField label="Phone" value={st.phone} onChange={(e) => set({ phone: e.target.value })} />
+          <TextField label="Email" type="email" inputMode="email" autoCapitalize="none" value={st.email} onChange={(e) => set({ email: e.target.value })} />
+          <TextField label="Phone" type="tel" inputMode="tel" value={st.phone} onChange={(e) => set({ phone: e.target.value })} />
           {mode === "contract" && <div data-pjw-validation-key="customer.dateOfBirth">
             <StudioDateField
               label="Date of birth"
@@ -4762,8 +4808,7 @@ type AddendumPaymentTermsProps = {
   st,
   set,
   currency,
-  onDecideLater,
-}: AddendumPaymentTermsProps & { onDecideLater: () => void }) {
+}: AddendumPaymentTermsProps) {
   const options = [
     {
       id: "cash",
@@ -4798,10 +4843,7 @@ type AddendumPaymentTermsProps = {
             type="button"
             key={option.id}
             aria-pressed={st.payment === option.id}
-            onClick={() => {
-              set({ payment: option.id as AddendumPricingState["payment"] });
-              if (option.id === "") onDecideLater();
-            }}
+            onClick={() => set({ payment: option.id as AddendumPricingState["payment"] })}
           >
             <span className={paymentMethodChoicesStyles.title}>
               <span className={paymentMethodChoicesStyles.indicator} aria-hidden="true">
@@ -5019,9 +5061,9 @@ type AddendumPaymentTermsProps = {
                     }}
                   />
                 </div>
-                <StudioDateField
+                <DateInput
                   label="Due date · optional"
-                  ariaLabel={`Due date for payment ${index + 1}`}
+                  aria-label={`Due date for payment ${index + 1}`}
                   value={payment.dueDate}
                   onChange={(dueDate) => patch({ dueDate })}
                 />
@@ -5111,7 +5153,6 @@ const titles = [
   set: (patch: Partial<AddendumPricingState>) => void;
 }) {
   const [stage, setStage] = useState(0);
-  const [decidedLater, setDecidedLater] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const currency = useStudioCurrency();
   const money = (value: number) =>
@@ -5168,20 +5209,11 @@ const titles = [
               st={st}
               set={set}
               currency={currency}
-              onDecideLater={() => {
-                setDecidedLater(true);
-                go(2);
-              }}
             />
           </>
         )}
         {stage === 2 && (
           <>
-            {decidedLater && !st.payment && (
-              <p role="status" className={addendumPaymentRedesignStyles.note}>
-                Payment method left undecided. You can choose it later.
-              </p>
-            )}
             <p>
               Add a deposit or a payment schedule only if you have discussed
               them.
@@ -6552,25 +6584,17 @@ const steps = ['Choose work', 'Dates'];
       {step === 1 && <>
         <p>Add the expected start and finish dates if you know them. Leave them blank if they still need to be confirmed.</p>
         <div className="pjw-two">
-          <TextField
-            type="date"
+          <DateInput
             label="Expected start date · optional"
             aria-label="Expected start date"
             value={st.scheduledStart}
-            onChange={event => {
-              const scheduledStart = event.currentTarget.value;
-              set({
-                scheduledStart,
-                scheduledStartEdited: true,
-              });
-            }}
+            onChange={scheduledStart => set({ scheduledStart, scheduledStartEdited: true })}
           />
-          <TextField
-            type="date"
+          <DateInput
             label="Expected finish date · optional"
             aria-label="Expected finish date"
             value={st.scheduledEnd}
-            onChange={event => set({ scheduledEnd: event.currentTarget.value, scheduledEndEdited: true })}
+            onChange={scheduledEnd => set({ scheduledEnd, scheduledEndEdited: true })}
           />
         </div>
         {st.scheduledStart && st.scheduledEnd && st.scheduledEnd < st.scheduledStart && <p role="alert">The finish date is before the start date. Check the dates.</p>}
