@@ -1306,13 +1306,7 @@ const emptyData: PreJobDataValue = {
                     {
                       label: "Payment",
                       value:
-                        st.payment === "split"
-                          ? "Cash + loan"
-                          : st.payment === "cash"
-                            ? "Cash"
-                            : st.payment === "loan"
-                              ? "Loan"
-                              : "Not decided",
+                        paymentMethodLabel(st.payment),
                       detail: "Proposed terms only. No payment is collected.",
                       step: 2,
                     },
@@ -4770,8 +4764,25 @@ type AddendumPricingState = WizardState & { pricingMode?: 'single' | 'itemized' 
   const currency = useStudioCurrency();
   const money = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency }).format(value);
   const total = addendumTotal(st);
-  return <section className={`pjw-card ${addendumPricingStyles.root}`} aria-label="Pricing">
-    <p>Set one price for each job. The total adds up automatically. Leave a price blank if it is undecided; enter 0 for included work.</p>
+  // One total applies until a job has its own price. This matches addendumTotal.
+  const usesOneTotal = st.pricingMode !== 'jobs' && st.pricingMode !== 'itemized' && !st.projects.some(project => project.price !== undefined);
+  const showTotalField = !st.projects.length || (usesOneTotal && (st.pricingMode === 'single' || st.overrideValue !== ''));
+  return <section className={`scope-card ${addendumPricingStyles.root}`} aria-label="Pricing">
+    <h3>What is the total price?</h3>
+    {showTotalField && <TextField
+      label={`Total price (${currency})`}
+      type="number"
+      min="0"
+      step="0.01"
+      placeholder="Not decided"
+      value={st.projects.length || usesOneTotal ? st.overrideValue : ''}
+      onChange={event => {
+        if (validAmount(event.target.value)) set({ pricingMode: 'single', overrideValue: event.target.value });
+      }}
+    />}
+    {st.projects.length > 0 && <p>{showTotalField
+      ? 'Or set a price for each job. Job prices replace the total above.'
+      : 'Set a price for each job. Leave it empty if it is undecided, or enter 0 for included work.'}</p>}
     {st.projects.map(project => {
       const price = addendumJobPrice(project);
       return <div key={project.id} className={addendumPricingStyles.row}>
@@ -4786,9 +4797,7 @@ type AddendumPricingState = WizardState & { pricingMode?: 'single' | 'itemized' 
         <strong className={addendumPricingStyles.amount}>{price == null ? 'To be confirmed' : money(price)}</strong>
       </div>;
     })}
-    {!st.projects.length && <p>Add jobs in the Work step to set their prices.</p>}
-    {st.pricingMode !== 'jobs' && st.overrideValue !== '' && !st.projects.some(project => project.price !== undefined) && <p>Saved total price: {money(Number(st.overrideValue))}. Setting a job price replaces this total with the sum of job prices.</p>}
-    <p className={addendumPricingStyles.total}>Total: <strong>{total == null ? 'To be confirmed' : money(total)}</strong></p>
+    {!showTotalField && <p className={addendumPricingStyles.total}>Total: <strong>{total == null ? 'To be confirmed' : money(total)}</strong></p>}
   </section>;
 }
 
@@ -4804,33 +4813,19 @@ type AddendumPaymentTermsProps = {
   set: (patch: Partial<AddendumPricingState>) => void;
   currency: string;
 };
+const PAYMENT_METHODS = [
+  { id: "cash", label: "Customer pays", hint: "The customer pays you directly." },
+  { id: "loan", label: "Financing", hint: "The full price will be financed." },
+  { id: "split", label: "Part customer, part financing", hint: "Some paid directly, the rest financed." },
+  { id: "", label: "Decide later", hint: "Leave the method undecided and continue." },
+] as const;
+const paymentMethodLabel = (payment: string) =>
+  PAYMENT_METHODS.find((method) => method.id && method.id === payment)?.label ?? "Not decided";
  function AddendumPaymentMethod({
   st,
   set,
   currency,
 }: AddendumPaymentTermsProps) {
-  const options = [
-    {
-      id: "cash",
-      label: "Customer pays",
-      hint: "The customer pays you directly.",
-    },
-    {
-      id: "loan",
-      label: "Financing",
-      hint: "The full price will be financed.",
-    },
-    {
-      id: "split",
-      label: "Part customer, part financing",
-      hint: "Some paid directly, the rest financed.",
-    },
-    {
-      id: "",
-      label: "Decide later",
-      hint: "Leave the method undecided and continue.",
-    },
-  ] as const;
   return (
     <>
       <div
@@ -4838,7 +4833,7 @@ type AddendumPaymentTermsProps = {
         role="group"
         aria-label="Payment method"
       >
-        {options.map((option) => (
+        {PAYMENT_METHODS.map((option) => (
           <button
             type="button"
             key={option.id}
@@ -4887,6 +4882,18 @@ type AddendumPaymentTermsProps = {
     total == null || (st.takeDownPayment && st.downPaymentAmount === "")
       ? null
       : total - (st.takeDownPayment ? Number(st.downPaymentAmount) : 0);
+  const resolvedAmount = (payment: AddendumPricingState["milestones"][number]) =>
+    payment.mode === "PERCENT"
+      ? remaining == null || payment.percentage === ""
+        ? null
+        : (remaining * Number(payment.percentage)) / 100
+      : payment.amount === ""
+        ? null
+        : Number(payment.amount);
+  const amounts = st.milestones.map(resolvedAmount);
+  const scheduled = amounts.length && amounts.every((amount) => amount != null)
+    ? amounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0)
+    : null;
   const row = () => ({
     id: crypto.randomUUID(),
     label: "",
@@ -4916,9 +4923,9 @@ type AddendumPaymentTermsProps = {
             ),
     });
   return (
-    <div className={addendumPaymentRedesignStyles.terms}>
-      <section>
-        <h4>Deposit</h4>
+    <>
+      <section className="scope-card">
+        <h3>Deposit</h3>
         <p>Will the customer pay anything upfront?</p>
         <SegmentedControl<"none" | "deposit">
           ariaLabel="Deposit choice"
@@ -4944,10 +4951,13 @@ type AddendumPaymentTermsProps = {
             }}
           />
         )}
+        {st.takeDownPayment && remaining != null && (remaining < 0
+          ? <p role="alert">The deposit is higher than the total price. Check these amounts before continuing.</p>
+          : <p>Remaining after the deposit: <strong>{money(remaining)}</strong></p>)}
       </section>
-      <section>
+      <section className="scope-card">
         <div className={addendumPaymentRedesignStyles.termHeading}>
-          <h4>Remaining payments</h4>
+          <h3>Remaining payments</h3>
           {Boolean(st.milestones.length) && (
             <OutlineButton
               onClick={() => set({ milestones: [], paymentPlanId: "__none__" })}
@@ -4982,14 +4992,7 @@ type AddendumPaymentTermsProps = {
                 m.id === payment.id ? { ...m, ...value } : m,
               ),
             });
-          const resolved =
-            payment.mode === "PERCENT"
-              ? remaining == null || payment.percentage === ""
-                ? null
-                : (remaining * Number(payment.percentage)) / 100
-              : payment.amount === ""
-                ? null
-                : Number(payment.amount);
+          const resolved = resolvedAmount(payment);
           return (
             <section
               className={addendumPaymentRedesignStyles.scheduleCard}
@@ -4997,7 +5000,7 @@ type AddendumPaymentTermsProps = {
               aria-label={`Payment ${index + 1}`}
             >
               <div className={addendumPaymentRedesignStyles.termHeading}>
-                <h5>Payment {index + 1}</h5>
+                <h4>Payment {index + 1}</h4>
                 <OutlineButton
                   aria-label={`Remove payment ${index + 1}`}
                   onClick={() =>
@@ -5091,6 +5094,11 @@ type AddendumPaymentTermsProps = {
             Add payment
           </OutlineButton>
         )}
+        {scheduled != null && remaining != null && remaining >= 0 && Math.abs(scheduled - remaining) >= 0.01 && (
+          <p role="status" className="scope-note">
+            The payments add up to {money(scheduled)}, but {money(remaining)} remains after the deposit.
+          </p>
+        )}
         {paymentPlans.length > 0 && (
           <details>
             <summary>Use a saved payment plan</summary>
@@ -5128,23 +5136,11 @@ type AddendumPaymentTermsProps = {
           </details>
         )}
       </section>
-    </div>
+    </>
   );
 }
 
 // AddendumPayments
-const stages = [
-  "Total price",
-  "Payment method",
-  "Deposit & schedule",
-  "Review",
-];
-const titles = [
-  "What is the total price?",
-  "How will the customer pay?",
-  "When will the customer pay?",
-  "Review the payment details",
-];
   function AddendumPayments({
   st,
   set,
@@ -5152,8 +5148,6 @@ const titles = [
   st: AddendumPricingState;
   set: (patch: Partial<AddendumPricingState>) => void;
 }) {
-  const [stage, setStage] = useState(0);
-  const heading = useRef<HTMLHeadingElement>(null);
   const currency = useStudioCurrency();
   const money = (value: number) =>
     new Intl.NumberFormat("en-US", { style: "currency", currency }).format(
@@ -5164,183 +5158,30 @@ const titles = [
     st.takeDownPayment && st.downPaymentAmount !== ""
       ? Number(st.downPaymentAmount)
       : null;
-  const method =
-    st.payment === "cash"
-      ? "Customer pays directly"
-      : st.payment === "loan"
-        ? "Financing"
-        : st.payment === "split"
-          ? "Part cash, part financing"
-          : "To be discussed";
-  const go = (next: number) => {
-    setStage(next);
-    requestAnimationFrame(() => {
-      heading.current?.focus();
-      heading.current?.scrollIntoView({ block: "start" });
-    });
-  };
   return (
-    <section className={`${addendumPaymentRedesignStyles.flow} addendum-payment-redesign`} aria-label="Payment workflow">
-      <div className={addendumPaymentRedesignStyles.layout}>
-      <div className={addendumPaymentRedesignStyles.editor}>
-      <nav aria-label="Payment workflow steps" className={addendumPaymentRedesignStyles.steps}>
-        {stages.map((name, index) => (
-          <button
-            type="button"
-            key={name}
-            aria-current={stage === index ? "step" : undefined}
-            onClick={() => go(index)}
-          >
-            
-            {name}
-          </button>
-        ))}
-      </nav>
-      <div className={addendumPaymentRedesignStyles.panel}>
-
-        <h3 ref={heading} tabIndex={-1}>
-          {titles[stage]}
-        </h3>
-        {stage === 0 && <AddendumPricing st={st} set={set} />}
-        {stage === 1 && (
-          <>
-            <p>Choose how the customer will pay, or decide later.</p>
-            <AddendumPaymentMethod
-              st={st}
-              set={set}
-              currency={currency}
-            />
-          </>
-        )}
-        {stage === 2 && (
-          <>
-            <p>
-              Add a deposit or a payment schedule only if you have discussed
-              them.
-            </p>
-            <div className={addendumPaymentRedesignStyles.balance}>
-              Total price:{" "}
-              <strong>
-                {total == null ? "To be confirmed" : money(total)}
-              </strong>
-              {total != null && (
-                <span>
-                  Remaining after deposit:{" "}
-                  <strong>
-                    {st.takeDownPayment && deposit == null
-                      ? "To be confirmed"
-                      : money(total - (deposit ?? 0))}
-                  </strong>
-                </span>
-              )}
-            </div>
-            {total != null && deposit != null && deposit > total && (
-              <p role="alert">
-                The deposit is higher than the total price. Check these amounts
-                before continuing.
-              </p>
-            )}
-            <AddendumDepositSchedule
-              st={st}
-              set={set}
-              currency={currency}
-              total={total}
-            />
-          </>
-        )}
-        {stage === 3 && (
-          <>
-            <p>
-              Check the price, payment method, deposit, and remaining payments
-              below. Use the steps above to make changes.
-            </p>
-            <dl className={addendumPaymentRedesignStyles.summary}>
-              <div>
-                <dt>Pricing</dt>
-                <dd>
-                  Price per job
-                </dd>
-              </div>
-              <div>
-                <dt>Total price</dt>
-                <dd>{total == null ? "To be confirmed" : money(total)}</dd>
-              </div>
-              <div>
-                <dt>Payment method</dt>
-                <dd>
-                  {method}
-                  {st.payment === "split" && st.splitCash !== ""
-                    ? ` · ${money(Number(st.splitCash))} cash`
-                    : ""}
-                </dd>
-              </div>
-              <div>
-                <dt>Deposit</dt>
-                <dd>
-                  {st.takeDownPayment
-                    ? deposit == null
-                      ? "Amount to be confirmed"
-                      : money(deposit)
-                    : "No deposit proposed"}
-                </dd>
-              </div>
-              <div>
-                <dt>Payment schedule</dt>
-                <dd>
-                  {st.milestones.length
-                    ? `${st.milestones.length} payment${st.milestones.length === 1 ? "" : "s"}`
-                    : "No schedule proposed"}
-                </dd>
-              </div>
-            </dl>
-            {st.milestones.map((m, index) => (
-              <p key={m.id}>
-                {index + 1}. {m.label || "Payment"} ·{" "}
-                {m.mode === "PERCENT"
-                  ? m.percentage
-                    ? `${m.percentage}% of the remaining balance`
-                    : "Percentage to be confirmed"
-                  : m.amount
-                    ? money(Number(m.amount))
-                    : "Amount to be confirmed"}{" "}
-                · {m.dueDate || "Date to be confirmed"}
-              </p>
-            ))}
-            <p className={addendumPaymentRedesignStyles.note}>
-              Use Continue to document below when these details look right.
-            </p>
-          </>
-        )}
-        <div className={addendumPaymentRedesignStyles.actions}>
-          {stage > 0 && (
-            <OutlineButton onClick={() => go(stage - 1)}>
-              Previous
-            </OutlineButton>
-          )}
-          {stage < 3 && (
-            <PrimaryButton onClick={() => go(stage + 1)}>
-              {stage === 0
-                ? "Next: payment method"
-                : stage === 1
-                  ? "Next: deposit & schedule"
-                  : "Review payment details"}{" "}
-              →
-            </PrimaryButton>
-          )}
+    <div className={`${addendumPaymentRedesignStyles.flow} addendum-payment-redesign`}>
+      <div className="scope-payments">
+        <div className="scope-payments-form">
+          <AddendumPricing st={st} set={set} />
+          <section className="scope-card">
+            <h3>How will the customer pay?</h3>
+            <AddendumPaymentMethod st={st} set={set} currency={currency} />
+          </section>
+          <AddendumDepositSchedule st={st} set={set} currency={currency} total={total} />
         </div>
+        <aside className={`${addendumPaymentRedesignStyles.overview} scope-payments-overview`} aria-label="Payment overview">
+          <h3>Payment overview</h3>
+          <dl>
+            <div><dt>Total price</dt><dd className={addendumPaymentRedesignStyles.overviewTotal}>{total == null ? "To be confirmed" : money(total)}</dd></div>
+            <div><dt>Deposit</dt><dd>{st.takeDownPayment ? deposit == null ? "To be confirmed" : money(deposit) : "None"}</dd></div>
+            <div><dt>Remaining</dt><dd>{total == null || (st.takeDownPayment && deposit == null) ? "To be confirmed" : money(total - (deposit ?? 0))}</dd></div>
+            <div className="scope-wide-only"><dt>Payment method</dt><dd>{paymentMethodLabel(st.payment)}</dd></div>
+            <div className="scope-wide-only"><dt>Payment schedule</dt><dd>{st.milestones.length ? `${st.milestones.length} payment${st.milestones.length === 1 ? "" : "s"}` : "None"}</dd></div>
+          </dl>
+          <p className="scope-wide-only">These are proposed terms. Nothing is sent or collected in this step.</p>
+        </aside>
       </div>
-      </div>
-      <aside className={addendumPaymentRedesignStyles.overview} aria-label="Payment overview">
-        <h3>Payment overview</h3>
-        <dl>
-          <div><dt>Total price</dt><dd className={addendumPaymentRedesignStyles.overviewTotal}>{total == null ? "To be confirmed" : money(total)}</dd></div>
-          <div><dt>Deposit</dt><dd>{st.takeDownPayment ? deposit == null ? "To be confirmed" : money(deposit) : "No deposit proposed"}</dd></div>
-          <div><dt>Remaining balance</dt><dd>{total == null || (st.takeDownPayment && deposit == null) ? "To be confirmed" : money(total - (deposit ?? 0))}</dd></div>
-        </dl>
-        <p>These are proposed terms. Sending the scope of work happens after you review the document.</p>
-      </aside>
-      </div>
-    </section>
+    </div>
   );
 }
 

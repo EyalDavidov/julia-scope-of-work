@@ -333,3 +333,34 @@ html:has(.addendum-wizard) { scroll-padding: 88px 0 96px; }
   .studio.addendums-studio .scope-job-tab { border-color: var(--studio-hairline-strong); }
   .studio.addendums-studio .scope-job-body { padding: 10px 0 20px; border: 0; }
 }
+
+/* ---------- Payments ---------- */
+
+.studio.addendums-studio .scope-payments { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
+.studio.addendums-studio .scope-payments-form { display: grid; gap: 20px; min-width: 0; }
+.studio.addendums-studio .scope-payments-form .scope-card > .studio-field { max-width: 320px; }
+.studio.addendums-studio .scope-payments-form h4 { margin: 0; font-size: 16px; }
+.studio.addendums-studio .scope-payments-form [role="group"] { margin: 0; }
+.studio.addendums-studio .scope-payments-form [role="group"] button { min-height: 0; gap: 4px; padding: 14px 16px; }
+.studio.addendums-studio .scope-payments-form [role="group"] button[aria-pressed="true"] { border-color: var(--studio-accent); background: var(--studio-accent-soft); box-shadow: none; }
+.studio.addendums-studio .scope-payments-form [role="group"] button[aria-pressed="true"] > span:first-child > span { border-color: var(--studio-accent); background: var(--studio-accent); }
+.studio.addendums-studio .scope-payments-form section section { margin: 0; }
+.studio.addendums-studio .scope-note { padding: 12px 14px; border: 1px solid var(--studio-hairline-strong); border-radius: 10px; background: var(--studio-surface-2); color: var(--studio-text); }
+.studio.addendums-studio .scope-payments [role="alert"] { color: var(--studio-red, #b91c1c); font-weight: 600; }
+
+.studio.addendums-studio .scope-payments-overview { position: sticky; top: 92px; }
+.studio.addendums-studio .scope-payments-overview h3 { font-size: 16px; }
+.studio.addendums-studio .scope-payments-overview :is(dt, p) { font-size: 13px; }
+
+@media (max-width: 700px) {
+  .studio.addendums-studio .scope-payments { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .studio.addendums-studio .scope-payments-form .scope-card > .studio-field { max-width: none; }
+  /* On a phone the summary is one short row above the form. */
+  .studio.addendums-studio .scope-payments-overview { position: static; order: -1; padding: 14px 16px; }
+  .studio.addendums-studio :is(.scope-payments-overview h3, .scope-wide-only) { display: none; }
+  .studio.addendums-studio .scope-payments-overview dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .studio.addendums-studio .scope-payments-overview dl > div { padding: 0; border: 0; }
+  .studio.addendums-studio .scope-payments-overview dl > .scope-wide-only { display: none; }
+  .studio.addendums-studio .scope-payments-overview dt { margin-bottom: 4px; }
+  .studio.addendums-studio .scope-payments-overview dd { font-size: 15px; font-weight: 600; letter-spacing: 0; }
+}

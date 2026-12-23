@@ -11,6 +11,9 @@
 - **"Replace scope" was removed.** Removing a job and adding another does the same, and a removed job can be restored with Undo.
 - **A blank scope can be written freely.** Before, a scope with no template had no text field. This was a gap in the flow, not a regression.
 
+- **Payments is one page.** Price, method, deposit and schedule are together, with a summary always at the side, or at the top on a phone. The inner "Review" tab was removed because the wizard has its own Review step.
+- **A schedule that does not add up is a notice, not an error.** Terms may still be under discussion, so the manager can continue.
+
 ## Fixed bugs
 
 ### B1. Opening a saved scope changes it
@@ -165,7 +168,34 @@
 - **Data check:** the same edits were made before and after the change, on an older draft and on a template scope. The saved values were identical at both sizes.
 - **Checked by:** Claude, in an automated browser, plus a review of the diff. Retest by hand by the author: not done yet.
 
+### B16. A saved total price cannot be changed
+
+- **Steps:** open "Maple Street repaint" and go to Payments.
+- **Expected:** the $1,800 total can be edited.
+- **Observed:** the total was shown as text only. A scope without jobs had no price field at all.
+- **Impact:** the manager cannot correct a price, or price a scope written as free text.
+- **Root cause:** only job prices had a field. The single total is supported by the data and the PDF, but nothing edited it.
+- **Failing test:** `tests/design.spec.ts`, "Payments is one page". All four tests failed before the change.
+- **Fix:** a Total price field, shown until a job has its own price.
+- **Rerun:** the full suite passed at 1440x900 and 390x844, 84 of 84. Type check passed. `npm run build` was not run.
+- **Data check:** the same method, deposit and schedule were entered before and after the change, with a single total and with a job price. The saved values were identical at both sizes.
+- **Checked by:** Claude, in an automated browser, plus a review of the diff. Retest by hand by the author: not done yet.
+
 ## Open issues
+
+### Refreshing in the instant a new scope is first saved opens an empty form
+
+- **Status:** open, low severity. Seen 3 times in about 60 automated runs, never by hand.
+- **Observed:** if the page reloads after the first save but before the address changes from `new` to the scope's id, an empty new scope opens.
+- **Impact:** confusing, but nothing is lost. The draft is in the list.
+- **Next step:** create the id before the first save, so the address is right from the start.
+
+### Payment terms are raw values in the client PDF
+
+- **Status:** open, found by reading the code.
+- **Observed in code:** `renderPdf` in `julia-exercise-kit/demo/pdf.js` prints the stored method (`cash`, `loan`, `split`) and the deposit without a currency.
+- **Impact:** the customer reads "split" instead of a clear payment term.
+- **Why it is deferred:** the cause is in the bundled dependency, like the job site address below.
 
 ### Job site address is missing from the client PDF
 

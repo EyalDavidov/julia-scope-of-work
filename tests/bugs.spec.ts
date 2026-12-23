@@ -325,7 +325,6 @@ test("B12: a payment due date is a normal date field that opens a calendar", asy
   });
   await openScope(page, "Maple Street repaint");
   await goToStep(page, "Payments");
-  await page.getByRole("button", { name: /Deposit & schedule/ }).click();
   await page.getByText("One payment").click();
   const due = page.getByLabel("Due date for payment 1");
   await expect(due).toHaveAttribute("type", "date");

@@ -60,7 +60,6 @@ test("recent scopes come before templates and are visible without scrolling", as
 test("choosing to decide the payment method later keeps the manager in place", async ({ page }) => {
   await openScope(page, "Maple Street repaint");
   await goToStep(page, "Payments");
-  await page.getByRole("button", { name: "Payment method", exact: true }).click();
   await page.getByRole("radio", { name: /decide later/i }).or(page.getByRole("button", { name: /decide later/i })).first().click();
   await expect(page.getByRole("heading", { name: "How will the customer pay?" })).toBeVisible();
 });
@@ -256,6 +255,7 @@ test.describe("Work & dates is one page", () => {
     await continueTo(page, "Work & dates");
     await page.getByLabel("Describe the work").fill("Repair the garden gate and repaint it.");
     await expect.poll(() => payload(page, "Free text")).toMatchObject({ description: "Repair the garden gate and repaint it." });
+    await expect(page).not.toHaveURL(/addendum=new/);
     await page.reload();
     await expectStep(page, "Customer");
     await goToStep(page, "Work & dates");
@@ -263,5 +263,73 @@ test.describe("Work & dates is one page", () => {
     await goToStep(page, "Review");
     await page.getByRole("button", { name: "Create scope of work" }).click();
     await expect(page.getByRole("button", { name: "Send to customer" })).toBeVisible();
+  });
+});
+
+test.describe("Payments is one page", () => {
+  const MAPLE = "Maple Street repaint";
+  const overview = (page: Page) => page.getByRole("complementary", { name: "Payment overview" });
+  const payload = async (page: Page, title: string) => (await savedScope(page, title))?.payload;
+
+  test("price, method, deposit and schedule are together, with the total in view", async ({ page }) => {
+    await openScope(page, MAPLE);
+    await goToStep(page, "Payments");
+    await expect(page.getByRole("navigation", { name: "Payment workflow steps" })).toBeHidden();
+    await expect(page.getByRole("group", { name: "Payment method" })).toBeVisible();
+    await expect(page.getByText("Add a deposit", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "One payment" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Continue|^Next/ })).toHaveCount(1);
+    await expect(overview(page).getByText("$1,800.00").first()).toBeInViewport();
+  });
+
+  test("a saved total can be changed and cleared when no job has a price", async ({ page }) => {
+    await openScope(page, MAPLE);
+    await goToStep(page, "Payments");
+    const total = page.getByLabel("Total price");
+    await expect(total).toHaveValue("1800");
+    await total.fill("2000");
+    await expect(overview(page)).toContainText("$2,000.00");
+    await expect.poll(() => payload(page, MAPLE)).toMatchObject({ overrideValue: "2000" });
+    await total.fill("");
+    await expect(total).toBeVisible();
+    await expect(overview(page)).toContainText("To be confirmed");
+    await goToStep(page, "Work & dates");
+    await page.getByRole("button", { name: "Flooring", exact: true }).click();
+    await goToStep(page, "Payments");
+    await page.getByLabel("Price for Flooring").fill("950");
+    await expect(overview(page)).toContainText("$950.00");
+    await expect(total).toBeHidden();
+  });
+
+  test("a scope written freely can have a price, and a job added later does not hide it", async ({ page }) => {
+    await page.goto(WORKSPACE);
+    await page.getByRole("button", { name: "New scope of work" }).click();
+    await page.getByLabel("Scope of Work title").fill("Free price");
+    await page.getByLabel("First name").fill("Robin");
+    await continueTo(page, "Work & dates");
+    await page.getByLabel("Describe the work").fill("Repair the garden gate.");
+    await continueTo(page, "Payments");
+    await page.getByLabel("Total price").fill("450");
+    await expect(overview(page)).toContainText("$450.00");
+    await expect.poll(() => payload(page, "Free price")).toMatchObject({ overrideValue: "450" });
+    await goToStep(page, "Work & dates");
+    await page.getByRole("button", { name: "Add Floor installation" }).click();
+    await goToStep(page, "Payments");
+    await expect(overview(page)).toContainText("$450.00");
+  });
+
+  test("deposit and percentages resolve to the right amounts", async ({ page }) => {
+    await openScope(page, MAPLE);
+    await goToStep(page, "Payments");
+    await page.getByText("Add a deposit", { exact: true }).click();
+    await page.getByLabel("Deposit amount").fill("300");
+    await page.getByRole("button", { name: "Two equal payments" }).click();
+    await expect(page.getByText("This payment: $750.00")).toHaveCount(2);
+    await expect(overview(page)).toContainText("$1,500.00");
+    await expect(page.getByText(/payments add up to/)).toBeHidden();
+    await page.getByLabel("Percentage of remaining balance").first().fill("30");
+    await expect(page.getByText("The payments add up to $1,200.00, but $1,500.00 remains after the deposit.")).toBeVisible();
+    await page.getByLabel("Deposit amount").fill("2000");
+    await expect(page.getByText("The deposit is higher than the total price.")).toBeVisible();
   });
 });
