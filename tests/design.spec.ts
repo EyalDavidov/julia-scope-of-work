@@ -464,7 +464,8 @@ test.describe("One work menu for every scope", () => {
     await page.getByLabel("First name").fill("Robin");
     await continueTo(page, "Work & dates");
     expect(await menu(page)).toEqual(existing);
-    expect(existing.filter((name) => name !== "Add a custom change")).toHaveLength(33);
+    // 3 templates, 1 saved work and 30 work types.
+    expect(existing.filter((name) => name !== "Add a custom change")).toHaveLength(34);
     await page.getByLabel("Find a job").fill("sol");
     await expect(page.getByRole("button", { name: /^Add / })).toHaveCount(1);
   });

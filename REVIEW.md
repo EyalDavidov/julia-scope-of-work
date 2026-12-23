@@ -206,6 +206,18 @@
 - **Tests:** the size check failed at 1440x900 before the fix. The overflow check failed at 390x844 without its own fix, and both pass now.
 - **Checked by:** reported by the author. Claude reproduced and retested it in an automated browser. Retest by hand by the author: not done yet.
 
+### B18. Choosing saved work seems to do nothing
+
+- **Steps:** in Work & dates, choose "Site protection" in "Reuse saved work".
+- **Expected:** the job is added, and the manager can see it.
+- **Observed:** in an older draft that already has jobs, nothing was added. In the current editor the job was added below the visible screen without a message, so pressing again added it twice.
+- **Impact:** wording is missing from the scope, or appears in it twice.
+- **Root cause:** the older editor only accepted saved wording with bulleted lines and silently ignored anything else. In the current editor, the dropdown went back to empty and nothing on screen changed.
+- **Fix:** saved work is a button next to the other jobs, with the same mark after a press. Plain wording becomes the job's description. Alternative: keep the dropdown and add a message, a smaller change, but a list with one choice stays.
+- **Behaviour change:** saved work is now always its own job. The older editor used to merge bulleted wording into a selected job of the same type. The sample has no such saved work.
+- **Tests:** both editors, at both sizes. They failed before the fix, because the buttons did not exist, and pass now. The original behaviour was reproduced separately in an automated browser.
+- **Checked by:** reported by the author. Claude reproduced and retested it in an automated browser. Retest by hand by the author: not done yet.
+
 ## Open issues
 
 ### Refreshing in the instant a new scope is first saved opens an empty form
@@ -224,13 +236,6 @@
 - **Impact:** a job's work area and its included changes are hard to tell apart, and this text is what the customer approves.
 - **Root cause:** `renderPdf` in `julia-exercise-kit/demo/pdf.js` replaces every character the font does not know with a space before it splits the text into lines. The line break is one of those characters.
 - **Why it is deferred:** the cause is in the bundled dependency, like the payment terms and job site address issues.
-
-### Reusing saved work gives no visible result
-
-- **Status:** open, reproduced at 1440x900 and 390x844.
-- **Steps:** in Work & dates, choose "Site protection" in "Reuse saved work".
-- **Expected:** the job is added, and the manager can see it.
-- **Observed:** in the current editor the job is added below the visible screen, without a message, and pressing again adds it twice. In an older draft that already has jobs, nothing is added.
 
 ### Payment terms are raw values in the client PDF
 

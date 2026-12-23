@@ -4,6 +4,7 @@ import {
   expectStep,
   fillScope,
   goToStep,
+  openOlderDraft,
   openScope,
   savedScope,
   startFromTemplate,
@@ -364,4 +365,43 @@ test("B17: a large logo is shown at a small fixed size", async ({ page }) => {
     return Math.max(...visible.map((element) => element.getBoundingClientRect().right - edge));
   });
   expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test.describe("B18: saved work can be added and is visibly added", () => {
+  const wording = "Cover floors and protect adjacent rooms before starting work.";
+
+  test("in the current editor", async ({ page }) => {
+    await startFromTemplate(page, "Interior painting");
+    await page.getByLabel("Scope of Work title").fill("Saved work");
+    await page.getByLabel("First name").fill("Avery");
+    await continueTo(page, "Work & dates");
+    await page.getByRole("button", { name: "Add Site protection" }).click();
+    // The mark is on the pressed button, so it is seen without scrolling.
+    await expect(page.getByRole("button", { name: "Add Site protection, added once" })).toBeInViewport();
+    await page.getByRole("region", { name: "Job details" }).getByRole("button", { name: /^2 Site protection/ }).click();
+    await expect(page.getByLabel("Scope wording · Site protection")).toHaveValue(new RegExp(wording));
+    await page.getByPlaceholder("Find a job").fill("roof");
+    await expect(page.getByRole("button", { name: /^Add Site protection/ })).toBeHidden();
+  });
+
+  test("in an older draft that already has jobs", async ({ page }) => {
+    await openOlderDraft(page, [
+      { id: "work-1", workTypeId: "flooring", name: "Flooring", description: "Lay oak planks", items: [], pullSubJobs: false, subJobItemIds: [] },
+    ]);
+    await goToStep(page, "Work & dates");
+    const saved = page.getByRole("button", { name: "Site protection", exact: true }).and(page.locator("[aria-pressed]"));
+    await saved.click();
+    await expect(saved).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(async () => (await savedScope(page, "Maple Street repaint"))?.payload.projects).toMatchObject([
+      { name: "Flooring", description: "Lay oak planks" },
+      { name: "Site protection", description: wording },
+    ]);
+    await page.reload();
+    await goToStep(page, "Work & dates");
+    await expect(saved).toHaveAttribute("aria-pressed", "true");
+    await saved.click();
+    await expect(saved).toHaveAttribute("aria-pressed", "false");
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(saved).toHaveAttribute("aria-pressed", "true");
+  });
 });

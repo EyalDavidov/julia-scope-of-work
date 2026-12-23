@@ -241,6 +241,7 @@ html:has(.addendum-wizard) { scroll-padding: 88px 0 96px; }
 .studio.addendums-studio .scope-work { display: grid; gap: 20px; min-width: 0; }
 /* A column, not a grid: a sticky grid item cannot leave its own row. */
 .studio.addendums-studio .scope-work .scope-picker { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.studio.addendums-studio .scope-picker section > h4 + [role="group"] { margin-top: 10px; }
 .studio.addendums-studio .scope-card {
   display: grid;
   gap: 16px;

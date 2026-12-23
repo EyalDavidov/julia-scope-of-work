@@ -5547,8 +5547,11 @@ function AddendumMultiWorkPicker({
   const visibleServices = services.filter(service => `${service.name} ${service.category}`.toLocaleLowerCase().includes(query));
   const [saving, setSaving] = useState(false);
   const [packages, setPackages] = useState<
-    { id: string; name: string; workType: string; description: string }[]
+    { id: string; name: string; description: string }[]
   >([]);
+  const visiblePackages = packages.filter((saved) => saved.name.toLocaleLowerCase().includes(query));
+  // The id remembers which saved work a job came from, so the button stays marked after a refresh.
+  const savedWorkId = (id: string) => `saved-work-${id}-`;
   const [packageError, setPackageError] = useState(false);
   useEffect(() => {
     let active = true;
@@ -5576,53 +5579,27 @@ function AddendumMultiWorkPicker({
         Choose all the jobs first, then add the details of each one below. Press a job again to remove it.
       </p>
       {work.length >= 50 && <p role="status">A scope of work can include up to 50 services or jobs. Remove one before selecting another.</p>}
-      {packages.length > 0 && (
-        <Select
-          label="Or reuse saved work"
-          placeholder="Choose a saved description"
-          value={null}
-          options={packages.map((p) => ({ value: p.id, label: p.name }))}
-          onChange={(id) => {
-            const saved = packages.find((p) => p.id === id);
-            if (!saved) return;
-            const parsed = scopePricingProject(
-              saved.description,
-              `scope-${crypto.randomUUID()}`,
-            );
-            if (!parsed) return;
-            const type = SCOPE_WORK_TYPES.find((t) => t.id === saved.workType);
-            const existing = work.find((p) => !p.serviceId && p.workTypeId === type?.id);
-            const imported = normalizeWorkProjects([
-              {
-                ...parsed,
-                name: type?.name ?? parsed.name,
-                ...(type ? { workTypeId: type.id } : {}),
-              },
-            ])[0];
-            if (existing) {
-              const merged = {
-                ...existing,
-                items: [
-                  ...existing.items,
-                  ...imported.items.filter(
-                    (i) =>
-                      !existing.items.some(
-                        (old) =>
-                          old.scopeGroupId &&
-                          old.scopeGroupId === i.scopeGroupId,
-                      ),
-                  ),
-                ],
-              };
-              onChange(work.map((p) => (p.id === existing.id ? merged : p)));
-              setNotice(`${saved.name} was added to ${existing.name}.`);
-            } else {
-              onChange([...work, imported]);
-              setNotice(`${saved.name} was added.`);
-            }
-          }}
-        />
-      )}
+      {visiblePackages.length > 0 && <section>
+        <h4>Saved work</h4>
+        <div className={addendumScopeBuilderStyles.jobTypes} role="group" aria-label="Saved work">
+          {visiblePackages.map((saved) => {
+            const chosen = work.find((project) => project.id.startsWith(savedWorkId(saved.id)));
+            return <button key={saved.id} type="button" disabled={!chosen && work.length >= 50} aria-pressed={Boolean(chosen)} onClick={() => {
+              setRemoved(chosen ? { project: chosen, index: work.indexOf(chosen) } : null);
+              if (chosen) {
+                onChange(work.filter((project) => project.id !== chosen.id));
+                return;
+              }
+              const id = `${savedWorkId(saved.id)}${crypto.randomUUID()}`;
+              // Bulleted wording becomes separate items. Plain wording has none, so it is kept as the description.
+              const parsed = scopePricingProject(saved.description, id);
+              onChange([...work, parsed
+                ? { ...parsed, name: saved.name }
+                : { id, name: saved.name, description: saved.description, items: [], pullSubJobs: false, subJobItemIds: [] }]);
+            }}><span>{saved.name}</span>{chosen && <TbCheck size={20} aria-hidden="true" />}</button>;
+          })}
+        </div>
+      </section>}
       {packageError && (
         <p role="status">
           Saved work could not load. You can still choose jobs below.
@@ -6659,6 +6636,7 @@ function ScopeOfWorkBuilder({
   const matches = (name: string) => name.toLocaleLowerCase().includes(search);
   const visible = templates.filter((t) => matches(t.name));
   const services = (library.data?.defaults.services ?? []).filter((service) => matches(`${service.name} ${service.category}`));
+  const savedWork = packages.filter((saved) => matches(saved.name));
   // The order never changes, so a press cannot move the next job away from the finger.
   const workTypes = SCOPE_WORK_TYPES.filter((type, index) => (search ? matches(type.name) : showAll || index < COMMON_WORK_TYPES));
   const full = value.length >= MAX_JOBS;
@@ -6691,20 +6669,6 @@ function ScopeOfWorkBuilder({
           Add all the jobs first, then fill in each one below. Changes here apply only to this scope.
         </p>
         {full && <p role="status">A scope of work can include up to {MAX_JOBS} jobs. Remove one before adding another.</p>}
-        {packages.length > 0 && (
-          <Select
-            label="Reuse saved work"
-            placeholder="Choose a saved description"
-            value={null}
-            options={packages.map((saved) => ({ value: saved.id, label: saved.name }))}
-            onChange={(id) => {
-              const saved = packages.find((row) => row.id === id);
-              if (!saved || full) return;
-              setRemoved(null);
-              onChange([...value, createJob(`saved-work-${saved.id}`, saved.name, saved.description)]);
-            }}
-          />
-        )}
         {packageError && <p role="status">Saved work could not load. You can still add the jobs below.</p>}
         <SearchInput value={query} onChange={setQuery} placeholder="Find a job" ariaLabel="Find a job" />
         <h4>Your templates</h4>
@@ -6731,6 +6695,15 @@ function ScopeOfWorkBuilder({
             {visible.length === 0 && <p className={scopeEditorStyles.hint}>No template matches your search.</p>}
             <div className="scope-add-jobs">
               {visible.map((template) => addButton(template.id, template.name, <span>+ {template.name}</span>, () => createScopeInstance(template)))}
+            </div>
+          </>
+        )}
+        {savedWork.length > 0 && (
+          <>
+            <h4>Saved work</h4>
+            <div className="scope-add-jobs">
+              {savedWork.map((saved) => addButton(`saved-work-${saved.id}`, saved.name, <span>+ {saved.name}</span>,
+                () => createJob(`saved-work-${saved.id}`, saved.name, saved.description)))}
             </div>
           </>
         )}
