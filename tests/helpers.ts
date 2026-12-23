@@ -47,3 +47,27 @@ export async function savedScope(page: Page, title: string): Promise<SavedScope 
     title,
   );
 }
+
+export async function goToStep(page: Page, step: string) {
+  await page.getByRole("navigation", { name: "Scope of Work steps" }).getByRole("button", { name: step }).click();
+  await expectStep(page, step);
+}
+
+export async function openScope(page: Page, title: string) {
+  await page.goto(WORKSPACE);
+  await page.getByRole("link", { name: title }).click();
+  await expectStep(page, "Customer");
+}
+
+/** Fills a scope and stops on Document, the first step where the PDF is generated. */
+export async function fillScope(page: Page, details: { title: string; firstName: string; email: string; price: string }) {
+  await startFromTemplate(page, "Interior painting");
+  await page.getByLabel("Scope of Work title").fill(details.title);
+  await page.getByLabel("First name").fill(details.firstName);
+  await page.getByLabel("Email").fill(details.email);
+  await continueTo(page, "Work & dates");
+  await page.getByLabel("Work area").fill("Kitchen walls");
+  await continueTo(page, "Payments");
+  await page.getByLabel("Price for Interior painting").fill(details.price);
+  await continueTo(page, "Document");
+}

@@ -3,7 +3,7 @@
 ## Product decisions and assumptions
 
 - **Company defaults apply to new scopes only.** The UI copy contradicts itself on this. Existing drafts keep their own document settings, because the brief says saved drafts and settings survive refresh.
-- **No automatic finish date.** The Dates step says that choosing a start date sets the finish date one year later, but the code does not do this. One year does not suit a renovation scope, so the sentence will be removed and the finish date stays manual.
+- **No automatic finish date.** The Dates step said that choosing a start date sets the finish date one year later, but the code did not do this. One year does not suit a renovation scope, so the sentence was corrected and the finish date stays manual.
 
 ## Fixed bugs
 
@@ -22,6 +22,95 @@
 - **Checked by:** reproduced by hand by the author and in an automated browser by Claude. Claude reviewed the diff and found no important issues. The author retested by hand after the fix and confirmed it works.
 - **Limit:** settings that were already overwritten cannot be restored.
 
+### Shared checks for B2 to B8, B10 and B11
+
+- **Tests:** `tests/bugs.spec.ts`, one or more per bug, named by its number. At 1440x900 each bug's test failed before the fix because of the bug itself. For B2, the test of older leaked data also failed.
+- **Rerun:** the full suite (36 tests across 1440x900 and 390x844) passed three times in a row, 108 of 108. Type check passed. `npm run build` was not run.
+- **Checked by:** Claude, in an automated browser, plus a review of the diff. Retest by hand by the author: not done yet.
+
+### B2. A saved asset carries customer details into other scopes
+
+- **Steps:** in a scope with a customer and a price, save a footer note or signing statement for future scopes. Then start a new scope, or choose the saved item in another draft.
+- **Expected:** only the note or statement is reused.
+- **Observed:** a new scope opened with the previous customer's name and email. Choosing the item in an existing draft replaced its customer and price.
+- **Impact:** one customer's details reach another, and a document can go to the wrong address.
+- **Root cause:** the whole scope payload was saved as the asset, and copied back when chosen or used as a default.
+- **Fix:** an allow-list of fields per asset type, applied on save and on use. Reading company defaults is filtered too, so assets saved before the fix are safe.
+- **Limit:** scopes already overwritten by this bug are not repaired.
+
+### B3. Zoom in makes the PDF smaller
+
+- **Steps:** open Document or Review and press + in the PDF preview.
+- **Expected:** the page grows, up to 200%.
+- **Observed:** the page shrank from 725 to 544 px wide.
+- **Impact:** the manager cannot enlarge the document to check it.
+- **Root cause:** the + button used the same calculation as the − button.
+- **Fix:** + adds 25%, up to 200%.
+
+### B4. Customer search results cannot be reached by keyboard
+
+- **Steps:** focus the customer search and press Tab to reach a result.
+- **Expected:** results can be reached and chosen with Enter.
+- **Observed:** the list disappeared 150 ms after focus left the search field.
+- **Impact:** keyboard users must retype a customer who already exists.
+- **Root cause:** a timer closed the list on every blur, even when focus moved into the list.
+- **Fix:** the search and its results are one focus area. The list closes when focus leaves it or on Escape. After a choice, focus moves to First name.
+
+### B5. Choosing a job deletes the existing description
+
+- **Steps:** open "Maple Street repaint", go to Work & dates and choose Flooring.
+- **Expected:** the job is added and the written description stays.
+- **Observed:** the description was replaced by generated text, and autosave stored it.
+- **Impact:** wording agreed with the customer is lost.
+- **Root cause:** only text edited in the current format was marked as written by a person. Older drafts have no such mark.
+- **Fix:** a description that the selected jobs did not generate is treated as the manager's own and kept.
+
+### B6. Unsaved company defaults block navigation without a message
+
+- **Steps:** change something in "Edit company defaults" and press the browser's Back button.
+- **Expected:** a warning with a choice to stay or leave.
+- **Observed:** nothing happened.
+- **Impact:** the app looks frozen.
+- **Root cause:** the settings screen used the navigation guard but never rendered its dialog.
+- **Fix:** render the dialog, above the settings dialog.
+
+### B7. "View saved PDF" shows nothing on the first steps
+
+- **Steps:** open "Cedar Lane flooring" and press "View saved PDF" on Customer.
+- **Expected:** the saved PDF opens.
+- **Observed:** nothing visible happened.
+- **Impact:** the manager cannot check or send a finished document without creating it again.
+- **Root cause:** the PDF was loaded, but only Document and Review display it.
+- **Fix:** the button opens Review with the saved PDF, ready to send. Any later edit still requires a new PDF, and a test covers this.
+
+### B8. Wrong text about the finish date, and no way to clear it
+
+- **Steps:** open Work & dates, Dates. Read the note, choose a finish date, then try to remove it.
+- **Expected:** the text matches the behavior, and both dates can be cleared.
+- **Observed:** the note promised a finish date one year after the start, which never happened. The finish date had no way to clear it.
+- **Impact:** the manager expects a date that is not there, or keeps one that is wrong.
+- **Root cause:** outdated text, and a date picker used without its clear option.
+- **Fix:** corrected the text. Both dates now use the same native field, which can be cleared.
+
+### B10. "Create scope of work" can ignore a click
+
+- **Steps:** change a detail, go straight to Review, and press the button as autosave runs, about 1.8 seconds after the change.
+- **Expected:** the document is created.
+- **Observed:** the press was lost with no message. In a timed sweep, 2 of 32 presses of 100 ms were lost although the button was enabled when pressed.
+- **Impact:** the manager believes the document was created.
+- **Root cause:** autosave and the preview refresh disabled the button between press and release.
+- **Fix:** the button stays enabled. A press is remembered, shows "Creating scope of work…", and runs once saving and the preview finish. Real blockers, such as missing details, still disable it.
+- **Test note:** before the fix the test failed in 4 of 5 runs, because the bug depends on timing.
+
+### B11. Saved footer notes cannot be chosen with a mouse or touch
+
+- **Steps:** save a footer note, open another scope, go to Document, Content, and open "Select a saved footer note".
+- **Expected:** the saved notes are visible and can be chosen.
+- **Observed:** the list opened behind the text field below it, which received the clicks.
+- **Impact:** saved notes cannot be reused.
+- **Root cause:** only this list was rendered inside the form instead of above the page (`portal`).
+- **Fix:** render it above the page, like the other lists.
+
 ## Open issues
 
 ### Job site address is missing from the client PDF
@@ -32,16 +121,6 @@
 - **Observed in code:** `renderPdf` in `julia-exercise-kit/demo/pdf.js` prints only the customer address and never reads the `workAddress` fields.
 - **Impact:** the client may approve a document that does not say where the work takes place.
 - **Why it is deferred:** the cause is in the bundled dependency, while the brief directs edits to `ScopeOfWork.tsx` and `styles.css`.
-
-### B10. "Create scope of work" can ignore a click
-
-- **Status:** open, not fixed. Found while stabilizing `tests/flow.spec.ts`.
-- **Steps:** change a detail, go straight to Review, and press "Create scope of work" about 1.8 seconds after the change, as autosave starts.
-- **Expected:** the document is created, or the screen says why it has to wait.
-- **Observed:** autosave disables the button between press and release, so the click is lost with no message. In a timed sweep at 1440x900 with a 100 ms press, 2 of 32 attempts lost a click that started on an enabled button.
-- **Impact:** the manager believes the document was created and has to notice that nothing happened.
-- **Cause, from the recorded event order:** the button is disabled while autosaving, and stays disabled for about 350 ms more while the preview regenerates. The preview also regenerates on entering Review, after the button was enabled for about 10 ms.
-- **Test note:** the flow test waits for autosave and the preview before clicking, so it does not cover this issue.
 
 ## Deferred decisions and improvement ideas
 

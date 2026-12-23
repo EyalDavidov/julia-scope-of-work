@@ -19,15 +19,9 @@ test("a manager can take a scope from template to sent, and it survives a refres
   await continueTo(page, "Document");
 
   await expect(page.getByRole("figure", { name: "Page 1 of 1" })).toBeVisible();
-  // Autosave can swallow a click on Review (see REVIEW.md), so let it finish first.
-  await expect(page.getByText("All changes saved")).toBeVisible();
   await continueTo(page, "Review");
 
-  // Review opens with the button enabled for a few ms, then disables it while the preview regenerates.
-  const create = page.getByRole("button", { name: "Create scope of work" });
-  await expect(create).toBeDisabled();
-  await expect(create).toBeEnabled();
-  await create.click();
+  await page.getByRole("button", { name: "Create scope of work" }).click();
   await expect(page.getByText("Ready to send when you are")).toBeVisible();
   await page.getByRole("button", { name: "Send to customer" }).click();
   await expect(page.getByText("Scope of Work sent to robin@example.test.")).toBeVisible();

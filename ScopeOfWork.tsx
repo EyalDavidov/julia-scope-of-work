@@ -300,7 +300,7 @@ function Workspace({
           key={editorKey}
           initial={selected ?? undefined}
           defaultPayload={selected ? undefined : {
-            ...documentDefaults(library.data?.defaults.payload),
+            ...companyDocumentDefaults(library.data?.defaults.payload),
             // Legacy deep links keep their saved wording; new creation uses Project Templates.
             ...(!starter && !startingTemplate ? {
               scopeInstances: startingScope,
@@ -947,6 +947,40 @@ const emptyData: PreJobDataValue = {
     autoSaving,
     autoSaveError,
   ]);
+  const createDocument = () =>
+    run(async () => {
+      const saved = await save();
+      const ready = await addendumsApi.prepare(saved.id, saved.revision);
+      prepared.current = {
+        id: ready.id,
+        revision: ready.revision,
+        recipient: ready.payload.email ?? "",
+      };
+      setRecord(ready);
+      onSaved(ready);
+      setNotice("Scope of Work created. Ready to send when you are.");
+      setPreview(URL.createObjectURL(await addendumsApi.pdf(ready.id)));
+    });
+  // Reasons the manager must act on. Autosave and preview work only delay the request.
+  const createBlocked =
+    !completion.customer ||
+    !completion.work ||
+    scopeErrors.length > 0 ||
+    conflicted ||
+    deliveryUncertain ||
+    (!preview && Boolean(reviewError));
+  const createWaiting = autoSaving || (!preview && (reviewBusy || !reviewPreview));
+  const [createRequested, setCreateRequested] = useState(false);
+  useEffect(() => {
+    if (!createRequested) return;
+    if (tab !== 4 || createBlocked) setCreateRequested(false);
+    else if (!createWaiting && !busy) {
+      setCreateRequested(false);
+      void createDocument();
+    }
+    // createDocument is read from the render in which waiting ended, so it saves the current revision.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [createRequested, createWaiting, createBlocked, busy, tab]);
   return (
     <PreJobDataProvider value={{ ...data, onContactQuery }}>
       {navigationGuard.dialog}
@@ -1250,10 +1284,18 @@ const emptyData: PreJobDataValue = {
             disabled={busy || autoSaving || dirty() || deliveryUncertain}
             onClick={() =>
               void run(async () => {
-                if (record && !dirty() && !deliveryUncertain)
-                  setPreview(
-                    URL.createObjectURL(await addendumsApi.pdf(record.id)),
-                  );
+                if (!record || dirty() || deliveryUncertain) return;
+                setPreview(
+                  URL.createObjectURL(await addendumsApi.pdf(record.id)),
+                );
+                if (sent || !canManage) return;
+                // This is the exact saved revision, so it can be sent until the next edit.
+                prepared.current = {
+                  id: record.id,
+                  revision: record.revision,
+                  recipient: record.payload.email ?? "",
+                };
+                moveToStep(4);
               })
             }
           >
@@ -1353,41 +1395,11 @@ const emptyData: PreJobDataValue = {
                 {(!preview || !prepared.current) && (
                   <PrimaryButton
                     disabled={
-                      busy ||
-                      autoSaving ||
-                      !completion.customer ||
-                      !completion.work ||
-                      scopeErrors.length > 0 ||
-                      conflicted ||
-                      deliveryUncertain ||
-                      (!preview &&
-                        (reviewBusy || !reviewPreview || Boolean(reviewError)))
+                      busy || createRequested || createBlocked
                     }
-                    onClick={() =>
-                      void run(async () => {
-                        if (!completion.customer || !completion.work || scopeErrors.length) return;
-                        const saved = await save();
-                        const ready = await addendumsApi.prepare(
-                          saved.id,
-                          saved.revision,
-                        );
-                        prepared.current = {
-                          id: ready.id,
-                          revision: ready.revision,
-                          recipient: ready.payload.email ?? "",
-                        };
-                        setRecord(ready);
-                        onSaved(ready);
-                        setNotice(
-                          "Scope of Work created. Ready to send when you are.",
-                        );
-                        setPreview(
-                          URL.createObjectURL(await addendumsApi.pdf(ready.id)),
-                        );
-                      })
-                    }
+                    onClick={() => setCreateRequested(true)}
                   >
-                    {busy
+                    {busy || createRequested
                       ? "Creating scope of work…"
                       : preview
                         ? "Update scope of work PDF"
@@ -2261,6 +2273,7 @@ function PlacesField({label, value, onChange}: {label: string; value: string; on
   const { contacts, onContactQuery, idCapture } = usePreJobData();
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
+  const firstField = useRef<HTMLDivElement>(null);
 
   /* Dropdown opens on focus. Sample mode filters the static list client-side;
    * wired mode trusts the server-filtered `contacts`. Hidden once linked. */
@@ -2311,17 +2324,31 @@ function PlacesField({label, value, onChange}: {label: string; value: string; on
   return (
     <>
       <div className="pjw-card">
+        {/* The search and its results are one focus area, so Tab can move into the list. */}
+        <div
+          style={{ display: 'contents' }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !results.length) return;
+            event.currentTarget.querySelector('input')?.focus();
+            setFocused(false);
+          }}
+        >
         <div
           onFocus={() => {
             setFocused(true);
             // Wired mode: prime the dropdown with top contacts on focus.
             if (onContactQuery && !query) onContactQuery('');
           }}
-          onBlur={() => window.setTimeout(() => setFocused(false), 150)}
         >
           <SearchInput
             value={query}
-            onChange={onSearchChange}
+            onChange={(value) => {
+              setFocused(true);
+              onSearchChange(value);
+            }}
             placeholder="Find a lead or customer — name, phone, or email"
             ariaLabel="Find a lead or customer"
           />
@@ -2356,6 +2383,8 @@ function PlacesField({label, value, onChange}: {label: string; value: string; on
                   });
                   setQuery('');
                   setFocused(false);
+                  // The chosen row disappears; continue from the fields it filled.
+                  firstField.current?.querySelector('input')?.focus();
                 }}
               >
                 <span className="pjw-result-name">{c.name}</span>
@@ -2371,6 +2400,7 @@ function PlacesField({label, value, onChange}: {label: string; value: string; on
             ))}
           </div>
         )}
+        </div>
         {st.linkedContactId && (
           <div className="pjw-linked">
             <Check className="pjw-linked-ic" />
@@ -2396,7 +2426,7 @@ function PlacesField({label, value, onChange}: {label: string; value: string; on
         )}
 
         <div className="pjw-grid2">
-          <div data-pjw-validation-key="customer.firstName">
+          <div ref={firstField} data-pjw-validation-key="customer.firstName">
             <TextField label="First name" required={mode === "contract"} value={st.firstName} error={issueMessage(issues, 'customer.firstName')} onChange={(e) => set({ firstName: e.target.value })} />
           </div>
           <div data-pjw-validation-key="customer.lastName">
@@ -2638,6 +2668,21 @@ const Context = createContext<{
 // Export the same context for composed library surfaces and integration harnesses.
 
 // AddendumResourcePicker
+/** Everything a saved asset may hold. Anything else, such as customer details or prices, belongs to one scope. */
+const assetFields: Record<AddendumResourceKind, (keyof AddendumPayload)[]> = {
+  logo: ["logoDataUrl", "logoSize", "logoPlacement"],
+  statement: ["signingStatement"],
+  footer: ["footerText"],
+  pdf: ["additionalPdfDataUrl", "additionalPdfName", "templateId"],
+};
+function pickPayload(payload: AddendumPayload | undefined, keys: string[]): AddendumPayload {
+  return Object.fromEntries(Object.entries(payload ?? {}).filter(([key]) => keys.includes(key))) as AddendumPayload;
+}
+const assetPayload = (kind: AddendumResourceKind, payload?: AddendumPayload) => pickPayload(payload, assetFields[kind]);
+/** Company defaults saved before assets were filtered can still hold a customer's details, so filter on read too. */
+const companyDocumentDefaults = (payload?: AddendumPayload) =>
+  documentDefaults(pickPayload(payload, Object.keys(documentDefaults())));
+
 function ResourcePicker({
   kind,
   onSelect,
@@ -2662,9 +2707,9 @@ function ResourcePicker({
     pdf: "agreement PDF",
   };
   return (
-    <div className={kind === "footer" ? "addendum-footer-picker" : undefined}>
+    <div>
       <Select
-        portal={kind !== "footer"}
+        portal
         label={`Select a saved ${names[kind]}`}
         value={value ?? null}
         placeholder={
@@ -2772,7 +2817,7 @@ function ResourcePicker({
             setBusy(true);
             setError("");
             try {
-              const saved = savedResource ?? await addendumLibraryApi.save({ kind, name: name.trim(), payload });
+              const saved = savedResource ?? await addendumLibraryApi.save({ kind, name: name.trim(), payload: assetPayload(kind, payload) });
               setSavedResource(saved);
               if(useByDefault && data?.canManageDefaults) await addendumLibraryApi.makeDefault(saved);
               else if(data?.canManageDefaults && data.defaults.revision === 0) await addendumLibraryApi.saveDefaults(data.defaults);
@@ -3137,7 +3182,7 @@ interface PageSize {
             disabled={loading || zoom >= 2}
             onClick={() => {
               setFit(null);
-              setZoom((value) => Math.max(0.5, value - 0.25));
+              setZoom((value) => Math.min(2, value + 0.25));
             }}
           >
             +
@@ -3492,9 +3537,11 @@ type NavigationApi = EventTarget & {
       document.removeEventListener("click", link, true);
     };
   }, []);
-  const dialog = (
+  // Portalled above the settings dialog, which can be open when the manager leaves.
+  const dialog = open && createPortal(
     <ConfirmDialog
       open={open}
+      overlayZIndex={1100}
       onClose={() => {
         pending.current = null;
         setOpen(false);
@@ -3510,7 +3557,8 @@ type NavigationApi = EventTarget & {
       confirmLabel="Leave without saving"
       tone="destructive"
       trapFocus
-    />
+    />,
+    document.body,
   );
   return {
     dialog,
@@ -4479,7 +4527,7 @@ type AddendumDocumentSection = "brand" | "content" | "signature" | "agreement" |
     resource: AddendumSavedResource,
   ) => {
     onChange({
-      ...resource.payload,
+      ...assetPayload(kind, resource.payload),
       ...(kind === "pdf" ? { templateId: null } : {}),
     });
     onResourceSelected?.(kind, resource);
@@ -6461,6 +6509,9 @@ const steps = ['Choose work', 'Dates'];
   const heading = useRef<HTMLHeadingElement>(null);
   const hasWork = addendumCompletion(st).work;
   const structuredScope = st.scopeInstances !== undefined;
+  // A saved description that the selected jobs did not generate was written by a person.
+  const ownDescription = Boolean(st.scopeDescriptionEdited)
+    || (Boolean(st.description.trim()) && st.description !== structuredDescription(st.projects));
   const scopeErrors = structuredScope ? validateScopeInstances(st.scopeInstances ?? [], { final: true }) : [];
   const previousScopeText = structuredScope ? renderScopeInstances(st.scopeInstances ?? []) : '';
   const savedScopeNotes = !structuredScope || st.description === previousScopeText ? ''
@@ -6488,7 +6539,7 @@ const steps = ['Choose work', 'Dates'];
           ],
         })} /> : <>
         <div className={addendumPaymentsStyles.actions}><OutlineButton onClick={()=>setManual(v=>!v)}>{manual ? 'Choose from job types' : 'Write my own description'}</OutlineButton></div>
-        {manual ? <Textarea label="Describe the work" value={st.description} rows={6} maxLength={MAX_JOB_SCOPE_LENGTH} onChange={e=>set({description:e.target.value,scopeDescriptionEdited:true})}/> : <AddendumMultiWorkPicker projects={st.projects} onChange={projects=>set({projects,...(!st.scopeDescriptionEdited?{description:structuredDescription(projects),scopeDescriptionEdited:false}:{})})}/>}
+        {manual ? <Textarea label="Describe the work" value={st.description} rows={6} maxLength={MAX_JOB_SCOPE_LENGTH} onChange={e=>set({description:e.target.value,scopeDescriptionEdited:true})}/> : <AddendumMultiWorkPicker projects={st.projects} onChange={projects=>set({projects,...(!ownDescription?{description:structuredDescription(projects),scopeDescriptionEdited:false}:{})})}/>}
         {!manual && <p>Use Auto fill or edit the selected jobs, then continue to dates. Your selections and prices stay saved when you switch jobs.</p>}
         {hasWork && <details><summary>View work already added</summary><p style={{ whiteSpace: 'pre-wrap' }}>{st.description}</p>{st.projects.flatMap(p => p.items).map(item => <p key={item.id}>{item.name}</p>)}</details>}
         </>}
@@ -6512,10 +6563,16 @@ const steps = ['Choose work', 'Dates'];
               });
             }}
           />
-          <StudioDateField label="Expected finish date · optional" ariaLabel="Expected finish date" value={st.scheduledEnd} onChange={(scheduledEnd: string) => set({ scheduledEnd, scheduledEndEdited: true })} />
+          <TextField
+            type="date"
+            label="Expected finish date · optional"
+            aria-label="Expected finish date"
+            value={st.scheduledEnd}
+            onChange={event => set({ scheduledEnd: event.currentTarget.value, scheduledEndEdited: true })}
+          />
         </div>
         {st.scheduledStart && st.scheduledEnd && st.scheduledEnd < st.scheduledStart && <p role="alert">The finish date is before the start date. Check the dates.</p>}
-        <p className={addendumPaymentsStyles.note}>Selecting a start date sets the finish date one year later. You can change the finish date afterwards, or leave both dates blank.</p>
+        <p className={addendumPaymentsStyles.note}>The two dates are independent. You can change or clear either one at any time.</p>
       </>}
       <div className={addendumPaymentsStyles.actions}>
         {step > 0 && <OutlineButton onClick={() => go(step - 1)}>Previous</OutlineButton>}
@@ -6767,7 +6824,7 @@ const descriptions: Record<AddendumResourceKind, string> = {
     [archive, setArchive] = useState<AddendumSavedResource | null>(null);
   const [dirty, setDirty] = useState(false),
     [leave, setLeave] = useState(false);
-  useUnsavedNavigationGuard(()=>dirty && (open || Boolean(resource)));
+  const navigationGuard = useUnsavedNavigationGuard(()=>dirty && (open || Boolean(resource)));
   const close = () => {
     if (busy) return;
     if (dirty) setLeave(true);
@@ -6810,6 +6867,7 @@ const descriptions: Record<AddendumResourceKind, string> = {
       className="pjw-card addendum-saved-settings"
       aria-labelledby="addendums-settings-title"
     >
+      {navigationGuard.dialog}
       <p className="addendums-assets-eyebrow">Scope of Work settings</p>
       <div className="addendums-defaults-summary">
         <span className="addendums-defaults-icon" aria-hidden="true"><SlidersHorizontal size={18} /></span>
@@ -6820,7 +6878,7 @@ const descriptions: Record<AddendumResourceKind, string> = {
         {library.data?.canManageDefaults && (
           <PrimaryButton
             onClick={() => {
-              setValue(documentDefaults(library.data!.defaults.payload));
+              setValue(companyDocumentDefaults(library.data!.defaults.payload));
               setIds(library.data!.defaults.resourceIds);
               setWorkDefaults(library.data!.defaults.workDefaults ?? {});
               setServices(library.data!.defaults.services ?? []);
@@ -6884,7 +6942,7 @@ const descriptions: Record<AddendumResourceKind, string> = {
                       )}
                     {library.data?.canManageDefaults && library.data.defaults.resourceIds[kind] !== r.id && <OutlineButton className="addendums-assets-default-action" disabled={busy} onClick={async()=>{
                       setBusy(true); setError("");
-                      try { await addendumLibraryApi.makeDefault(await addendumLibraryApi.resource(r.id)); await library.reload(); setNotice(`${r.name} will appear automatically in new addendums.`); }
+                      try { const full = await addendumLibraryApi.resource(r.id); await addendumLibraryApi.makeDefault({ ...full, payload: assetPayload(r.kind, full.payload) }); await library.reload(); setNotice(`${r.name} will appear automatically in new addendums.`); }
                       catch { setError("Could not update the company default. Reload saved settings and try again."); }
                       finally { setBusy(false); }
                     }}>Use by default</OutlineButton>}
@@ -7024,7 +7082,7 @@ const descriptions: Record<AddendumResourceKind, string> = {
                 {
                   kind: resource.kind,
                   name,
-                  payload: resourceValue,
+                  payload: assetPayload(resource.kind, resourceValue),
                   ...(resource.id ? { revision: resource.revision } : {}),
                 },
                 resource.id || undefined,
