@@ -14,6 +14,10 @@
 - **Payments is one page.** Price, method, deposit and schedule are together, with a summary always at the side, or at the top on a phone. The inner "Review" tab was removed because the wizard has its own Review step.
 - **A schedule that does not add up is a notice, not an error.** Terms may still be under discussion, so the manager can continue.
 
+- **Draft and Ready scopes can be deleted, sent ones cannot.** The customer already has a sent document, and the API treats it as read-only. Deleting asks for confirmation because it cannot be undone.
+- **Deleting goes to the local store directly.** The exercise API has no delete. The code is one small function, `deleteScope`, that checks the status and revision. A real product needs a server endpoint for it.
+- **A finish date is asked for only when there is one.** Clearing the "Set a finish date" checkbox also clears the stored date.
+
 ## Fixed bugs
 
 ### B1. Opening a saved scope changes it
@@ -180,6 +184,17 @@
 - **Rerun:** the full suite passed at 1440x900 and 390x844, 84 of 84. Type check passed. `npm run build` was not run.
 - **Data check:** the same method, deposit and schedule were entered before and after the change, with a single total and with a job price. The saved values were identical at both sizes.
 - **Checked by:** Claude, in an automated browser, plus a review of the diff. Retest by hand by the author: not done yet.
+
+### B17. An uploaded logo covers the page
+
+- **Steps:** in Document, upload a large logo, for example 1200x900.
+- **Expected:** a small preview of the logo next to its options.
+- **Observed:** the logo appeared at its full size and covered the options and the live preview. On a phone the options were also cut off on the right. The PDF itself was correct.
+- **Impact:** the manager cannot reach the other document options after adding a logo.
+- **Root cause:** the kit limits the preview size only inside its own dialogs, not in the wizard. On a phone, the settings column also had no minimum width of zero, so its widest option stretched it 64px too far.
+- **Fix:** a fixed 136x76 frame that keeps the logo's proportions, and a settings column that cannot outgrow the screen.
+- **Tests:** the size check failed at 1440x900 before the fix. The overflow check failed at 390x844 without its own fix, and both pass now.
+- **Checked by:** reported by the author. Claude reproduced and retested it in an automated browser. Retest by hand by the author: not done yet.
 
 ## Open issues
 

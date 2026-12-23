@@ -278,6 +278,7 @@ test("B8: the finish date is never set for the manager and both dates can be cle
 
   await start.fill("2027-03-01");
   await expect.poll(saved).toMatchObject({ scheduledStart: "2027-03-01", scheduledEnd: "" });
+  await page.getByRole("checkbox", { name: "Set a finish date" }).click();
   await finish.fill("2027-03-20");
   await expect.poll(saved).toMatchObject({ scheduledEnd: "2027-03-20" });
   await start.fill("");
@@ -335,4 +336,32 @@ test("B12: a payment due date is a normal date field that opens a calendar", asy
   await expect
     .poll(async () => (await savedScope(page, "Maple Street repaint"))?.payload.milestones)
     .toMatchObject([{ dueDate: "2027-04-01" }]);
+});
+
+test("B17: a large logo is shown at a small fixed size", async ({ page }) => {
+  await openScope(page, "Maple Street repaint");
+  await goToStep(page, "Document");
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1200;
+    canvas.height = 900;
+    canvas.getContext("2d")!.fillRect(0, 0, 1200, 900);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page
+    .getByLabel("Upload scope of work logo")
+    .setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  const logo = page.getByRole("img", { name: "Selected scope of work logo" });
+  await expect(logo).toBeVisible();
+  const { width, height } = (await logo.boundingBox())!;
+  expect(width).toBeLessThanOrEqual(136);
+  expect(height).toBeLessThanOrEqual(76);
+  expect(width / height).toBeCloseTo(1200 / 900, 1);
+  // The logo options stay inside the settings panel, also on a phone.
+  const overflow = await page.locator(".addendum-logo-editor").evaluate((card) => {
+    const edge = card.closest(".addendum-document-settings")!.getBoundingClientRect().right;
+    const visible = [...card.querySelectorAll("*")].filter((element) => element.getClientRects().length > 0);
+    return Math.max(...visible.map((element) => element.getBoundingClientRect().right - edge));
+  });
+  expect(overflow).toBeLessThanOrEqual(1);
 });

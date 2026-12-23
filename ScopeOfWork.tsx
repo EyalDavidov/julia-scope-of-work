@@ -7,9 +7,10 @@ import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrgRouter } from "@/hooks/useOrgRouter";
 import { OutlineButton, SearchInput, TextField, Switch, PhotoCaptureTile, StudioDateField, StudioIcons, NativeRadio, Dialog, CheckboxChoice, PrimaryButton, Select, FileInput, ConfirmDialog, Textarea, Menu, MenuItem, IconButton, SegmentedControl, Checkbox, StudioRoot, Breadcrumb, StatusPill } from "@/components/studio";
+import { transact } from "@/demo/store";
 import projectTemplatesApi from "@/lib/project-templates";
 import { type ProjectTemplate } from "@/lib/project-templates";
-import { TbArrowUpRight, TbFileDescription, TbCheck, TbAdjustments, TbCooker, TbBath, TbPaint, TbGridPattern, TbHome, TbBolt, TbDroplets, TbDoor, TbPicnicTable, TbTrees, TbAirConditioning, TbHammer, TbBorderTop, TbClipboardCheck, TbFrame, TbBorderBottom, TbStack2, TbTable, TbRoad, TbFence, TbBuildingPavilion, TbWindow, TbPool, TbWall, TbTrowel, TbDropletCheck, TbBiohazard, TbBug, TbSolarPanel, TbCarGarage } from "react-icons/tb";
+import { TbTrash, TbArrowUpRight, TbFileDescription, TbCheck, TbAdjustments, TbCooker, TbBath, TbPaint, TbGridPattern, TbHome, TbBolt, TbDroplets, TbDoor, TbPicnicTable, TbTrees, TbAirConditioning, TbHammer, TbBorderTop, TbClipboardCheck, TbFrame, TbBorderBottom, TbStack2, TbTable, TbRoad, TbFence, TbBuildingPavilion, TbWindow, TbPool, TbWall, TbTrowel, TbDropletCheck, TbBiohazard, TbBug, TbSolarPanel, TbCarGarage } from "react-icons/tb";
 import projectScopeLauncherStyles from "@/components/addendums/ProjectScopeLauncher.module.css";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
@@ -89,6 +90,14 @@ function Workspace({
     const timer = window.setTimeout(() => setConfirmation(""), 4000);
     return () => window.clearTimeout(timer);
   }, [confirmation]);
+  const [deleting, setDeleting] = useState<JobAddendum | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const afterDelete = (id: string) => {
+    setRows((previous) => previous.filter((row) => row.id !== id));
+    setConfirmation("Scope of work deleted");
+    // The button that was pressed is gone, so keyboard focus continues from the list heading.
+    requestAnimationFrame(() => document.getElementById("addendums-documents-heading")?.focus());
+  };
   const activeId = useRef<string | null>(null);
   const navigate = (id: string | null, replace = false, scopeTemplateId?: string) => {
     const next = new URLSearchParams(params.toString());
@@ -323,6 +332,10 @@ function Workspace({
             if (savedDraft) setConfirmation("Saved to drafts");
             navigate(null);
           }}
+          onDeleted={(id) => {
+            afterDelete(id);
+            navigate(null, true);
+          }}
           onSaved={(row) => {
             setSelected(row);
             setRows((previous) => [
@@ -364,7 +377,7 @@ function Workspace({
           </nav>
           <section id="addendums-documents" className="addendums-documents" aria-labelledby="addendums-documents-heading">
             <header className="addendums-section-heading">
-              <h2 id="addendums-documents-heading" className="addendums-drafts-heading">Your scopes of work</h2>
+              <h2 id="addendums-documents-heading" tabIndex={-1} className="addendums-drafts-heading">Your scopes of work</h2>
             </header>
             <div className="addendums-tools">
               <SearchInput
@@ -496,6 +509,15 @@ function Workspace({
                         </Menu>
                       )}
                     <ScopeStatus status={row.status} />
+                    {edit && row.status.toLowerCase() !== "sent" && (
+                      <OutlineButton
+                        className="scope-delete"
+                        aria-label={`Delete ${row.title || "untitled scope of work"}`}
+                        onClick={() => setDeleting(row)}
+                      >
+                        <TbTrash size={20} aria-hidden="true" />
+                      </OutlineButton>
+                    )}
                   </div>
                 </li>
               ))}
@@ -513,11 +535,62 @@ function Workspace({
           <AddendumSavedSettings/>
         </main>
       )}
+      <DeleteScopeDialog
+        title={deleting && (deleting.title || "Untitled scope of work")}
+        loading={deleteBusy}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => {
+          if (!deleting) return;
+          setDeleteBusy(true);
+          deleteScope(deleting.id, deleting.revision)
+            .then(() => afterDelete(deleting.id))
+            .catch((reason: Error) => setError(`The scope was not deleted. ${reason.message}`))
+            .finally(() => {
+              setDeleteBusy(false);
+              setDeleting(null);
+            });
+        }}
+      />
       <p role="status" className="scope-toast">{confirmation}</p>
     </StudioRoot>
   );
 }
 
+/**
+ * The exercise API has no delete, so this removes the scope from the local store itself.
+ * A real product needs a server endpoint here, with the same two checks.
+ */
+async function deleteScope(id: string, revision: number) {
+  await transact((db) => {
+    const row = db.scopes.find((scope) => scope.id === id);
+    if (!row) return;
+    if (row.status === "sent") throw new Error("A sent scope cannot be deleted.");
+    if (row.revision !== revision) throw new Error("This scope was changed in another tab.");
+    db.scopes = db.scopes.filter((scope) => scope !== row);
+    db.requests = Object.fromEntries(Object.entries(db.requests).filter(([, scopeId]) => scopeId !== id));
+  }, true);
+}
+function DeleteScopeDialog({ title, loading, onClose, onConfirm }: {
+  /** The dialog is open while there is a title. */
+  title: string | null;
+  loading: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <ConfirmDialog
+      open={title !== null}
+      onClose={onClose}
+      onConfirm={onConfirm}
+      loading={loading}
+      title="Delete this scope of work?"
+      message={`"${title}" will be deleted. This cannot be undone.`}
+      confirmLabel="Delete scope"
+      tone="destructive"
+      trapFocus
+    />
+  );
+}
 function relativeUpdated(value: string) {
   const minutes = Math.max(
     0,
@@ -611,6 +684,7 @@ const emptyData: PreJobDataValue = {
   canManage: canCreate,
   canEditExisting,
   onClose,
+  onDeleted,
   onSaved,
 }: {
   defaultPayload?: AddendumPayload;
@@ -622,6 +696,7 @@ const emptyData: PreJobDataValue = {
   canEditExisting: boolean;
   /** `savedDraft` is true when this visit left a saved draft behind. */
   onClose: (savedDraft: boolean) => void;
+  onDeleted: (id: string) => void;
   onSaved: (row: JobAddendum) => void;
 }) {
   const mounted = useRef(true);
@@ -990,6 +1065,28 @@ const emptyData: PreJobDataValue = {
       setBusy(false);
     }
   };
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteRequested, setDeleteRequested] = useState(false);
+  useEffect(() => {
+    if (!deleteRequested || autoSaving || busy || !record) return;
+    inFlight.current = true;
+    setBusy(true);
+    deleteScope(record.id, record.revision)
+      .then(() => {
+        // Nothing is left to save, so leaving must not warn about unsaved changes.
+        baseline.current = JSON.stringify({ state: st, logo, title, appearance });
+        onDeleted(record.id);
+      })
+      .catch((reason: Error) => setError(`The scope was not deleted. ${reason.message}`))
+      .finally(() => {
+        inFlight.current = false;
+        setBusy(false);
+        setDeleteRequested(false);
+        setDeleteOpen(false);
+      });
+    // Runs once autosave has finished, with the revision that it saved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deleteRequested, autoSaving, busy, record]);
   // Like Create below, a press during autosave waits for it instead of being lost.
   const [closeRequested, setCloseRequested] = useState(false);
   useEffect(() => {
@@ -1067,9 +1164,26 @@ const emptyData: PreJobDataValue = {
             )}
             </div>
           </div>
-          <OutlineButton onClick={() => setCloseRequested(true)} disabled={busy || closeRequested}>
-            {canManage && !sent ? "Save & close" : "Close"}
-          </OutlineButton>
+          <div className="scope-header-actions">
+            {record && canManage && !sent && !deliveryUncertain && (
+              <OutlineButton className="scope-delete" aria-label="Delete scope of work" onClick={() => setDeleteOpen(true)} disabled={busy}>
+                <TbTrash size={20} aria-hidden="true" />
+              </OutlineButton>
+            )}
+            <OutlineButton onClick={() => setCloseRequested(true)} disabled={busy || closeRequested}>
+              {canManage && !sent ? "Save & close" : "Close"}
+            </OutlineButton>
+          </div>
+          <DeleteScopeDialog
+            title={deleteOpen ? title.trim() || "Untitled scope of work" : null}
+            loading={deleteRequested}
+            onClose={() => {
+              // Cancelling also withdraws a delete that is still waiting for autosave.
+              setDeleteRequested(false);
+              setDeleteOpen(false);
+            }}
+            onConfirm={() => setDeleteRequested(true)}
+          />
         </header>
         {sent && (
           <p role="status">
@@ -5249,13 +5363,31 @@ const paymentMethodLabel = (payment: string) =>
  * Chosen jobs, one open at a time: a list beside the details on a wide screen, an accordion on a phone.
  * Both layouts are the same elements, so focus and typed text survive a resize.
  */
-function JobDetails({ jobs, children }: {
+function JobDetails({ jobs, onMove, children }: {
   jobs: { id: string; name: string; label?: ReactNode; note: string }[];
+  onMove: (index: number, direction: number) => void;
   children: (id: string) => ReactNode;
 }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const panelId = useId();
   const open = jobs.some((job) => job.id === chosen) ? chosen : jobs[0]?.id;
+  const moveButton = (job: { id: string; name: string }, index: number, direction: number) => (
+    <button
+      type="button"
+      aria-label={`Move ${job.name} ${direction < 0 ? "up" : "down"}`}
+      disabled={index + direction < 0 || index + direction >= jobs.length}
+      onClick={(event) => {
+        const button = event.currentTarget;
+        const other = (direction < 0 ? button.nextElementSibling : button.previousElementSibling) as HTMLElement | null;
+        setChosen(open ?? null);
+        onMove(index, direction);
+        // Reordering drops focus. Keep it on this job, so the arrow can be pressed again.
+        requestAnimationFrame(() => (button.disabled ? other : button)?.focus());
+      }}
+    >
+      {direction < 0 ? "↑" : "↓"}
+    </button>
+  );
   return (
     <div
       role="region"
@@ -5263,23 +5395,34 @@ function JobDetails({ jobs, children }: {
       className="scope-jobs"
       style={{ gridTemplateRows: `repeat(${jobs.length}, auto) 1fr` }}
     >
-      {jobs.map((job) => (
+      {jobs.map((job, index) => (
         <Fragment key={job.id}>
-          <button
-            type="button"
-            className="scope-job-tab"
-            aria-expanded={job.id === open}
-            aria-controls={job.id === open ? panelId : undefined}
-            onClick={(event) => {
-              const tab = event.currentTarget;
-              setChosen(job.id);
-              // On a phone the job above closes, which can push this one off the screen.
-              requestAnimationFrame(() => tab.scrollIntoView({ block: "nearest" }));
-            }}
-          >
-            {job.label ?? <span>{job.name}</span>}
-            <small>{job.note}</small>
-          </button>
+          <div className="scope-job-row" data-open={job.id === open}>
+            <button
+              type="button"
+              className="scope-job-tab"
+              aria-expanded={job.id === open}
+              aria-controls={job.id === open ? panelId : undefined}
+              onClick={(event) => {
+                const tab = event.currentTarget;
+                setChosen(job.id);
+                // On a phone the job above closes, which can push this one off the screen.
+                requestAnimationFrame(() => tab.scrollIntoView({ block: "nearest" }));
+              }}
+            >
+              <span className="scope-job-number">{index + 1}</span>{" "}
+              <span className="scope-job-name">
+                {job.label ?? <span>{job.name}</span>}{" "}
+                <small>{job.note}</small>
+              </span>
+            </button>
+            {jobs.length > 1 && (
+              <div className="scope-job-move">
+                {moveButton(job, index, -1)}
+                {moveButton(job, index, 1)}
+              </div>
+            )}
+          </div>
           {job.id === open && (
             // Working in a job keeps it open when the order of the jobs changes.
             <div id={panelId} className="scope-job-body" onFocusCapture={() => setChosen(job.id)}>
@@ -5481,10 +5624,11 @@ function AddendumMultiWorkPicker({
               id: project.id,
               name: project.name,
               label: <ScopeWorkTypeLabel id={project.workTypeId ?? ""} name={project.name} />,
-              note: project.items.length
-                ? `${project.items.length} detail${project.items.length === 1 ? "" : "s"}`
-                : project.description?.trim() ? "Described" : "No details yet",
+              note: project.items.map((item) => item.name.trim()).filter(Boolean).join(", ")
+                || project.description?.trim().split("\n")[0]
+                || "No details yet",
             }))}
+            onMove={(index, direction) => onChange(move(work, index, direction))}
           >
             {(id) => {
               const current = work.find((p) => p.id === id);
@@ -5677,6 +5821,15 @@ function AddendumMultiWorkPicker({
                     Add a custom change
                   </OutlineButton>
                   </details>
+                  <OutlineButton
+                    className="scope-remove"
+                    onClick={() => {
+                      setRemoved({ project: current, index: work.indexOf(current) });
+                      onChange(work.filter((p) => p.id !== current.id));
+                    }}
+                  >
+                    Remove job
+                  </OutlineButton>
                 </div>
               );
             }}
@@ -6296,11 +6449,20 @@ function ScopeOfWorkBuilder({
         <section className="scope-card">
           <h3>Add the details</h3>
           <JobDetails
-            jobs={value.map((instance) => ({
-              id: instance.id,
-              name: instance.sourceTemplateName,
-              note: validateScopeInstances([instance], { final: true }).length ? "Details missing" : "Ready",
-            }))}
+            jobs={value.map((instance) => {
+              // The first written detail is the work area in the current templates.
+              const area = instance.definition.variables
+                .filter((variable) => variable.type === "text")
+                .map((variable) => String(instance.values[variable.key] ?? "").trim())
+                .find(Boolean);
+              const missing = validateScopeInstances([instance], { final: true }).length > 0;
+              return {
+                id: instance.id,
+                name: instance.sourceTemplateName,
+                note: [area, missing && "Details missing"].filter(Boolean).join(" · ") || "Ready",
+              };
+            })}
+            onMove={(index, direction) => onChange(move(value, index, direction))}
           >
             {(id) => {
               const index = value.findIndex((row) => row.id === id);
@@ -6331,16 +6493,16 @@ function ScopeOfWorkBuilder({
                         Use wording from current values
                       </OutlineButton>
                     )}
-                    <OrderControls
-                      index={index}
-                      count={value.length}
+                    <OutlineButton
+                      className="scope-remove"
                       disabled={disabled}
-                      onMove={(direction) => onChange(move(value, index, direction))}
-                      onRemove={() => {
+                      onClick={() => {
                         setRemoved({ instance, index });
                         onChange(value.filter((row) => row.id !== instance.id));
                       }}
-                    />
+                    >
+                      Remove job
+                    </OutlineButton>
                   </div>
                 </div>
               );
@@ -6374,6 +6536,8 @@ function ScopeOfWorkBuilder({
 // AddendumWork
 function AddendumWork({ st, set }: { st: WizardState & {scopeDescriptionEdited?:boolean}; set: (patch: Partial<WizardState> & {scopeDescriptionEdited?:boolean}) => void }) {
   const [replaceWording, setReplaceWording] = useState(false);
+  const [askFinish, setAskFinish] = useState(false);
+  const hasFinish = askFinish || Boolean(st.scheduledEnd);
   // Prices live on the projects, so keep removed ones: Undo then restores a job with its price.
   const knownProjects = useRef(new Map<string, WizardState["projects"][number]>());
   st.projects.forEach((project) => knownProjects.current.set(project.id, project));
@@ -6430,13 +6594,25 @@ function AddendumWork({ st, set }: { st: WizardState & {scopeDescriptionEdited?:
           value={st.scheduledStart}
           onChange={scheduledStart => set({ scheduledStart, scheduledStartEdited: true })}
         />
-        <DateInput
-          label="Expected finish date · optional"
+        {hasFinish && <DateInput
+          label="Expected finish date"
           aria-label="Expected finish date"
           value={st.scheduledEnd}
-          onChange={scheduledEnd => set({ scheduledEnd, scheduledEndEdited: true })}
-        />
+          onChange={scheduledEnd => {
+            setAskFinish(true);
+            set({ scheduledEnd, scheduledEndEdited: true });
+          }}
+        />}
       </div>
+      <CheckboxChoice
+        checked={hasFinish}
+        onClick={() => {
+          setAskFinish(!hasFinish);
+          if (hasFinish) set({ scheduledEnd: '', scheduledEndEdited: true });
+        }}
+      >
+        Set a finish date
+      </CheckboxChoice>
       {st.scheduledStart && st.scheduledEnd && st.scheduledEnd < st.scheduledStart && <p role="alert">The finish date is before the start date. Check the dates.</p>}
     </section>
     <ConfirmDialog

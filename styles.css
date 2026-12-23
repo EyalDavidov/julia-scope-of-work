@@ -275,16 +275,19 @@ html:has(.addendum-wizard) { scroll-padding: 88px 0 96px; }
 .studio.addendums-studio .scope-job-removed { position: sticky; bottom: 88px; z-index: 3; background: var(--studio-surface); box-shadow: 0 4px 16px #0000001f; }
 
 /* Job details: chosen jobs on the left, the open one beside them. */
-.studio.addendums-studio .scope-jobs { display: grid; grid-template-columns: 240px minmax(0, 1fr); column-gap: 24px; }
+.studio.addendums-studio .scope-jobs { display: grid; grid-template-columns: 300px minmax(0, 1fr); column-gap: 24px; }
+.studio.addendums-studio .scope-job-row { grid-column: 1; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 4px; border-bottom: 1px solid var(--studio-hairline-strong); }
+.studio.addendums-studio .scope-job-row[data-open="true"] { border-radius: 10px; background: var(--studio-accent-soft); box-shadow: inset 3px 0 0 var(--studio-accent); }
 .studio.addendums-studio .scope-job-tab {
-  grid-column: 1;
-  display: grid;
-  gap: 4px;
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
   min-height: 56px;
-  margin-bottom: 6px;
-  padding: 10px 14px;
-  border: 1px solid transparent;
-  border-radius: 10px;
+  padding: 10px;
+  border: 0;
+  border-radius: 8px;
   background: none;
   color: var(--studio-text);
   font: inherit;
@@ -294,10 +297,23 @@ html:has(.addendum-wizard) { scroll-padding: 88px 0 96px; }
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-.studio.addendums-studio .scope-job-tab small { font-size: 13px; font-weight: 400; color: var(--studio-text-soft); }
+.studio.addendums-studio .scope-job-number { flex-shrink: 0; min-width: 18px; color: var(--studio-text-soft); font-variant-numeric: tabular-nums; }
+.studio.addendums-studio .scope-job-name { display: grid; gap: 4px; min-width: 0; }
+.studio.addendums-studio .scope-job-tab small {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--studio-text-soft);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 .studio.addendums-studio .scope-job-tab:hover { background: var(--studio-surface-inset); }
-.studio.addendums-studio .scope-job-tab[aria-expanded="true"] { border-color: var(--studio-accent); background: var(--studio-accent-soft); }
-.studio.addendums-studio .scope-job-tab:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 2px; }
+.studio.addendums-studio .scope-job-move { display: flex; flex-shrink: 0; }
+.studio.addendums-studio .scope-job-move button { width: 36px; height: 44px; border: 0; border-radius: 8px; background: none; color: var(--studio-text); font: inherit; font-size: 16px; cursor: pointer; }
+.studio.addendums-studio .scope-job-move button:hover:not(:disabled) { background: var(--studio-surface-inset); }
+.studio.addendums-studio .scope-job-move button:disabled { opacity: 0.3; cursor: default; }
+.studio.addendums-studio :is(.scope-job-tab, .scope-job-move button):focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 1px; }
 .studio.addendums-studio .scope-job-body { grid-column: 2; grid-row: 1 / -1; min-width: 0; padding-inline-start: 24px; border-inline-start: 1px solid var(--studio-hairline); }
 .studio.addendums-studio .scope-job-form { display: grid; gap: 16px; min-width: 0; }
 .studio.addendums-studio .scope-job-form details { margin: 0; padding: 0; border: 0; background: none; }
@@ -329,9 +345,11 @@ html:has(.addendum-wizard) { scroll-padding: 88px 0 96px; }
   .studio.addendums-studio .scope-picker [role="group"] button { padding: 10px; font-size: 14px; }
   .studio.addendums-studio :is(.scope-add-jobs, .scope-dates) { grid-template-columns: minmax(0, 1fr); }
   .studio.addendums-studio .scope-jobs { grid-template-columns: minmax(0, 1fr); }
-  .studio.addendums-studio :is(.scope-job-tab, .scope-job-body) { grid-column: 1; grid-row: auto; }
-  .studio.addendums-studio .scope-job-tab { border-color: var(--studio-hairline-strong); }
-  .studio.addendums-studio .scope-job-body { padding: 10px 0 20px; border: 0; }
+  .studio.addendums-studio :is(.scope-job-row, .scope-job-body) { grid-column: 1; grid-row: auto; }
+  /* The open job and its form read as one darker box, apart from the closed jobs. */
+  .studio.addendums-studio .scope-job-row[data-open="true"] { margin-top: 8px; border: 0; border-radius: 12px 12px 0 0; background: var(--studio-surface-inset); box-shadow: none; }
+  .studio.addendums-studio .scope-job-body { margin-bottom: 8px; padding: 8px 12px 16px; border: 0; border-radius: 0 0 12px 12px; background: var(--studio-surface-inset); }
+  .studio.addendums-studio .scope-job-move button { width: 40px; }
 }
 
 /* ---------- Payments ---------- */
@@ -363,4 +381,30 @@ html:has(.addendum-wizard) { scroll-padding: 88px 0 96px; }
   .studio.addendums-studio .scope-payments-overview dl > .scope-wide-only { display: none; }
   .studio.addendums-studio .scope-payments-overview dt { margin-bottom: 4px; }
   .studio.addendums-studio .scope-payments-overview dd { font-size: 15px; font-weight: 600; letter-spacing: 0; }
+}
+
+/* ---------- Delete and remove ---------- */
+
+.studio.addendums-studio :is(.scope-delete, .scope-remove) { border-color: var(--studio-red); color: var(--studio-red); }
+.studio.addendums-studio :is(.scope-delete, .scope-remove):hover { background: var(--studio-red-soft); }
+.studio.addendums-studio .scope-delete { min-width: 44px; padding: 0; justify-content: center; }
+.studio.addendums-studio .scope-header-actions { display: flex; flex-shrink: 0; gap: 8px; }
+.studio.addendums-studio .addendums-landing .addendum-row-actions { display: flex; align-items: center; gap: 12px; }
+.studio.addendums-studio #addendums-documents-heading:focus { outline: none; }
+
+/* ---------- Logo ---------- */
+
+/* The kit sizes this preview only inside its dialogs. */
+.studio.addendums-studio .addendum-wizard .addendum-logo-editor-summary { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.studio.addendums-studio .addendum-wizard .addendum-logo-editor-preview { display: grid; place-items: center; flex: 0 0 136px; width: 136px; height: 76px; box-sizing: border-box; padding: 4px; border: 1px solid var(--studio-hairline-strong); border-radius: 8px; background: var(--studio-surface-inset); font-size: 13px; color: var(--studio-text-soft); text-align: center; }
+.studio.addendums-studio .addendum-wizard .addendum-logo-editor-preview img { display: block; max-width: 126px; max-height: 66px; object-fit: contain; }
+.studio.addendums-studio .addendum-wizard .addendum-logo-editor-details { flex: 1 1 180px; min-width: 0; }
+.studio.addendums-studio .addendum-wizard .addendum-logo-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Without a zero minimum the widest option stretches the whole panel past a phone's edge. */
+.studio.addendums-studio .addendum-wizard .addendum-document-settings { grid-template-columns: minmax(0, 1fr); }
+.studio.addendums-studio .scope-delete svg { width: 20px; height: 20px; }
+@media (max-width: 700px) {
+  /* Three choices share a phone's width, and their names must not break inside a word. */
+  .studio.addendums-studio .addendum-logo-editor .addendum-appearance-choices { flex-wrap: wrap; }
+  .studio.addendums-studio .addendum-logo-editor .addendum-appearance-choices > * { flex: 1 0 auto; min-width: max-content; padding-inline: 8px; }
 }
