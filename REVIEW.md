@@ -22,6 +22,12 @@
 - **Jobs chosen from the work types are saved in the template format.** Wording, prices and the PDF then have one source. The alternative, keeping both formats in one scope, would give two sources for each.
 - **Older drafts that already have jobs keep their previous editor**, without a work area field. Converting them could change wording or prices that were already agreed.
 - **Pressing a job always adds one.** The same job may be needed in two areas. Removing is done from the job itself, with Undo.
+- **PDF controls take one row.** On a phone the controls are icons with accessible names, and the row went from 117px to 53px. Each control is still 44px high. Below 390px, a document with several pages uses two rows.
+- **Workspace sections alternate light and dark gray, with a line between them.** Three gradually darker grays were tried first, and the change between neighbours was too small to notice.
+- **The section menu stays at the top and marks the section being read**, also on a phone.
+- **Light and dark mode.** The kit already had a dark theme, so the switch turns it on instead of adding a second one. The first visit follows the system, and a choice is kept in this browser. The PDF stays white, because it is the customer's document. On a dark system the page can show the light theme for a moment while loading, because the server does not know the choice.
+- **Text contrast is tested at 4.5:1** on the workspace and all five steps, in both themes. Not covered: dialogs, placeholders inside text fields, and disabled controls.
+
 ## Fixed bugs
 
 ### B1. Opening a saved scope changes it
@@ -208,6 +214,23 @@
 - **Observed:** if the page reloads after the first save but before the address changes from `new` to the scope's id, an empty new scope opens.
 - **Impact:** confusing, but nothing is lost. The draft is in the list.
 - **Next step:** create the id before the first save, so the address is right from the start.
+
+### Line breaks disappear in the client PDF
+
+- **Status:** open, reproduced in the live preview.
+- **Steps:** write a description of several lines in Work & dates, then open Document.
+- **Expected:** each line starts on its own line.
+- **Observed:** all lines run together as one paragraph.
+- **Impact:** a job's work area and its included changes are hard to tell apart, and this text is what the customer approves.
+- **Root cause:** `renderPdf` in `julia-exercise-kit/demo/pdf.js` replaces every character the font does not know with a space before it splits the text into lines. The line break is one of those characters.
+- **Why it is deferred:** the cause is in the bundled dependency, like the payment terms and job site address issues.
+
+### Reusing saved work gives no visible result
+
+- **Status:** open, reproduced at 1440x900 and 390x844.
+- **Steps:** in Work & dates, choose "Site protection" in "Reuse saved work".
+- **Expected:** the job is added, and the manager can see it.
+- **Observed:** in the current editor the job is added below the visible screen, without a message, and pressing again adds it twice. In an older draft that already has jobs, nothing is added.
 
 ### Payment terms are raw values in the client PDF
 

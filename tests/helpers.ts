@@ -107,3 +107,56 @@ export async function fillScope(page: Page, details: { title: string; firstName:
   await page.getByLabel("Price for Interior painting").fill(details.price);
   await continueTo(page, "Document");
 }
+
+/** Text on the page with a contrast below 4.5:1, the WCAG AA minimum for normal text. */
+export function lowContrastText(page: Page) {
+  return page.evaluate(() => {
+    type Color = [number, number, number, number];
+    const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    // The canvas turns any CSS color, also color-mix(), into plain numbers.
+    const read = (color: string): Color => {
+      canvas.clearRect(0, 0, 1, 1);
+      canvas.fillStyle = color;
+      canvas.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data;
+      return [r, g, b, a / 255];
+    };
+    const luminance = (color: Color) => {
+      const [r, g, b] = color.slice(0, 3).map((value) => {
+        const part = value / 255;
+        return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const over = (top: Color, under: Color): Color =>
+      [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1) as Color;
+    // The workspace sections paint their background with border-image, so read it from the variable.
+    const bands: Record<string, string> = {
+      "addendums-documents": "--band-scopes",
+      "addendums-templates": "--band-templates",
+      "addendums-settings": "--band-settings",
+    };
+    // The page background is a gradient, which has no background color to read either.
+    const pageColor = read(getComputedStyle(document.querySelector(".studio")!).getPropertyValue("--studio-bg"));
+    const found = new Set<string>();
+    for (const element of document.querySelectorAll<HTMLElement>(".studio *")) {
+      const hasText = [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim());
+      const box = element.getBoundingClientRect();
+      if (!hasText || !box.width || !box.height || element.closest(":disabled, [aria-disabled=true], [aria-hidden=true]")) continue;
+      const style = getComputedStyle(element);
+      if (style.visibility === "hidden") continue;
+      const layers: Color[] = [];
+      for (let at: Element | null = element; at; at = at.parentElement) {
+        const own = getComputedStyle(at);
+        layers.push(read(own.backgroundColor));
+        if (bands[at.id]) layers.push(read(own.getPropertyValue(bands[at.id])));
+        if (layers.some((layer) => layer[3] === 1)) break;
+      }
+      const background = layers.reverse().reduce((under, layer) => over(layer, under), pageColor);
+      const [low, high] = [luminance(over(read(style.color), background)), luminance(background)].sort((a, b) => a - b);
+      const contrast = (high + 0.05) / (low + 0.05);
+      if (contrast < 4.5) found.add(`${contrast.toFixed(2)} ${element.tagName}.${element.className} "${element.textContent!.trim().slice(0, 30)}"`);
+    }
+    return [...found];
+  });
+}

@@ -1,6 +1,6 @@
 "use client";
 import React from "react";
-import { useRef, useEffect, useState, createContext, useContext, useMemo, useId, useCallback, type ReactNode, Fragment, type ComponentProps } from "react";
+import { useRef, useEffect, useState, useSyncExternalStore, createContext, useContext, useMemo, useId, useCallback, type ReactNode, Fragment, type ComponentProps } from "react";
 import { acquirePdfDocument, type SharedPdfDocument } from "@/lib/pdf/shared-document";
 import { addendumsApi, type SavedAddendumStarter, type AddendumPayload, addendumLibraryApi, type AddendumLibrary, type AddendumResourceKind, type AddendumSavedResource, canSendPreparedAddendum, addendumPayload, freshAddendumState, type JobAddendum, type AddendumWizardState, type AddendumDefaults } from "@/lib/addendums";
 import Link from "next/link";
@@ -10,7 +10,7 @@ import { OutlineButton, SearchInput, TextField, Switch, PhotoCaptureTile, Studio
 import { transact } from "@/demo/store";
 import projectTemplatesApi from "@/lib/project-templates";
 import { type ProjectTemplate } from "@/lib/project-templates";
-import { TbTrash, TbArrowUpRight, TbFileDescription, TbCheck, TbAdjustments, TbCooker, TbBath, TbPaint, TbGridPattern, TbHome, TbBolt, TbDroplets, TbDoor, TbPicnicTable, TbTrees, TbAirConditioning, TbHammer, TbBorderTop, TbClipboardCheck, TbFrame, TbBorderBottom, TbStack2, TbTable, TbRoad, TbFence, TbBuildingPavilion, TbWindow, TbPool, TbWall, TbTrowel, TbDropletCheck, TbBiohazard, TbBug, TbSolarPanel, TbCarGarage } from "react-icons/tb";
+import { TbMoon, TbSun, TbArrowAutofitHeight, TbArrowAutofitWidth, TbExternalLink, TbTrash, TbArrowUpRight, TbFileDescription, TbCheck, TbAdjustments, TbCooker, TbBath, TbPaint, TbGridPattern, TbHome, TbBolt, TbDroplets, TbDoor, TbPicnicTable, TbTrees, TbAirConditioning, TbHammer, TbBorderTop, TbClipboardCheck, TbFrame, TbBorderBottom, TbStack2, TbTable, TbRoad, TbFence, TbBuildingPavilion, TbWindow, TbPool, TbWall, TbTrowel, TbDropletCheck, TbBiohazard, TbBug, TbSolarPanel, TbCarGarage } from "react-icons/tb";
 import projectScopeLauncherStyles from "@/components/addendums/ProjectScopeLauncher.module.css";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
@@ -74,6 +74,7 @@ function Workspace({
   meetingHref?: string;
   onCreateContract?: (payload: AddendumPayload, sourceId?: string) => void;
 }) {
+  const theme = useTheme();
   const { hasPermission, canVerb, organization } = useAuth();
   const library=useAddendumLibrary();
   const { isEnabled } = useFeatures();
@@ -296,7 +297,9 @@ function Workspace({
     <StudioRoot
       className="pjstudio addendums-studio"
       currency={organization?.currency || "USD"}
+      theme={theme}
     >
+      <div className="scope-topbar">
       <Breadcrumb
         items={[
           {
@@ -306,6 +309,8 @@ function Workspace({
           { label: "Scope of Work" },
         ]}
       />
+      <ThemeSwitch theme={theme} />
+      </div>
       {opening ? (
         <p role="status">Opening scope of work…</p>
       ) : selected !== undefined && selected?.status !== "sent" && ((!library.data && (library.loading || library.error)) || library.data?.defaults.companySelectionRequired) ? (
@@ -370,11 +375,7 @@ function Workspace({
               </PrimaryButton>
             )}
           </header>
-          <nav className="addendums-page-nav" aria-label="Scope of Work sections">
-            <a href="#addendums-documents">Your scopes of work</a>
-            <a href="#addendums-templates">Templates</a>
-            <a href="#addendums-settings">Defaults &amp; assets</a>
-          </nav>
+          <WorkspaceSections />
           <section id="addendums-documents" className="addendums-documents" aria-labelledby="addendums-documents-heading">
             <header className="addendums-section-heading">
               <h2 id="addendums-documents-heading" tabIndex={-1} className="addendums-drafts-heading">Your scopes of work</h2>
@@ -589,6 +590,81 @@ function DeleteScopeDialog({ title, loading, onClose, onConfirm }: {
       tone="destructive"
       trapFocus
     />
+  );
+}
+const THEME_KEY = "scope-theme";
+const systemDark = () => window.matchMedia("(prefers-color-scheme: dark)");
+function readTheme(): "light" | "dark" {
+  const saved = window.localStorage.getItem(THEME_KEY);
+  if (saved === "light" || saved === "dark") return saved;
+  return systemDark().matches ? "dark" : "light";
+}
+function watchTheme(onChange: () => void) {
+  // "storage" fires in the other tabs; setTheme sends it to this one.
+  const system = systemDark();
+  window.addEventListener("storage", onChange);
+  system.addEventListener("change", onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    system.removeEventListener("change", onChange);
+  };
+}
+function setTheme(theme: "light" | "dark") {
+  window.localStorage.setItem(THEME_KEY, theme);
+  window.dispatchEvent(new Event("storage"));
+}
+/** The saved choice, or the system's until there is one. The server cannot know either, so it renders light. */
+const useTheme = () => useSyncExternalStore(watchTheme, readTheme, () => "light" as const);
+function ThemeSwitch({ theme }: { theme: "light" | "dark" }) {
+  const dark = theme === "dark";
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={dark}
+      aria-label="Dark mode"
+      title={dark ? "Switch to light mode" : "Switch to dark mode"}
+      className="scope-theme"
+      onClick={() => setTheme(dark ? "light" : "dark")}
+    >
+      <span><TbSun size={18} aria-hidden="true" /></span>
+      <span><TbMoon size={18} aria-hidden="true" /></span>
+    </button>
+  );
+}
+const WORKSPACE_SECTIONS = [
+  { id: "addendums-documents", label: "Your scopes" },
+  { id: "addendums-templates", label: "Templates" },
+  { id: "addendums-settings", label: "Defaults & assets" },
+];
+/** Jumps between the workspace sections and marks the one being read. */
+function WorkspaceSections() {
+  const [current, setCurrent] = useState(WORKSPACE_SECTIONS[0].id);
+  useEffect(() => {
+    // The page scrolls inside a container, so window scroll events never fire. The observer works in any container.
+    // The margins shrink the observed area to one line, 30% down the screen: the section on that line is current.
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entered = entries.find((entry) => entry.isIntersecting);
+        if (entered) setCurrent(entered.target.id);
+      },
+      { rootMargin: "-30% 0px -70% 0px" },
+    );
+    for (const { id } of WORKSPACE_SECTIONS) {
+      const section = document.getElementById(id);
+      if (section) observer.observe(section);
+    }
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <nav className="scope-sections" aria-label="Scope of Work sections">
+      <span aria-hidden="true">Jump to</span>
+      {WORKSPACE_SECTIONS.map(({ id, label }) => (
+        <a key={id} href={`#${id}`} aria-current={id === current ? "location" : undefined} data-label={label}>
+          {label}
+        </a>
+      ))}
+    </nav>
   );
 }
 function relativeUpdated(value: string) {
@@ -3313,6 +3389,7 @@ interface PageSize {
           </OutlineButton>
           <OutlineButton
             aria-label="Fit PDF to width"
+            title="Fit width"
             disabled={loading}
             aria-pressed={fit === "width"}
             onClick={() => {
@@ -3320,10 +3397,12 @@ interface PageSize {
               setZoom(1);
             }}
           >
-            Fit width
+            <TbArrowAutofitWidth aria-hidden="true" />
+            <span>Fit width</span>
           </OutlineButton>
           <OutlineButton
             aria-label="Fit PDF to page"
+            title="Fit page"
             aria-pressed={fit === "page"}
             disabled={loading}
             onClick={() => {
@@ -3331,7 +3410,8 @@ interface PageSize {
               setZoom(1);
             }}
           >
-            Fit page
+            <TbArrowAutofitHeight aria-hidden="true" />
+            <span>Fit page</span>
           </OutlineButton>
           <OutlineButton
             aria-label="Zoom in"
@@ -3352,7 +3432,8 @@ interface PageSize {
             rel="noopener noreferrer"
             aria-label={`Open ${title} in a new tab`}
           >
-            Open PDF ↗
+            <span>Open PDF</span>
+            <TbExternalLink size={18} aria-hidden="true" />
           </a>
         )}
       </div>

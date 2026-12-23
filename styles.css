@@ -11,7 +11,22 @@
   --studio-accent: #0066d6;
   --studio-accent-text: #0066d6;
   --studio-accent-soft: rgba(0, 102, 214, 0.1);
+  --studio-green: #177a43;
 }
+/* The kit uses one blue for link text and for buttons. On dark, one blue cannot serve both, so buttons get their own. */
+.studio.studio[data-studio-theme="dark"] {
+  --studio-accent: #5aa9ff;
+  --studio-accent-text: #6cb2ff;
+  --studio-on-accent: #08182b;
+  color-scheme: dark;
+}
+/* :where() keeps this weaker than the kit rules that restyle a primary button as a quiet one. */
+:where(.studio[data-studio-theme="dark"]) .studio-primary-btn { background: #1d6fe0; color: #fff; }
+.studio.studio[data-studio-theme="dark"] .studio-danger-btn { background: #d0392f; color: #fff; }
+/* The option that is not selected is still an option to read. */
+.studio.studio .studio-segmented button:not([data-active="true"], :disabled) { color: var(--studio-text-soft); }
+/* "Choose…" in an empty dropdown is an instruction, so it has to be readable. */
+.studio.studio .studio-select.is-placeholder .studio-select-value { color: var(--studio-text-soft); }
 
 .studio.addendums-studio .addendum-wizard :is(
   .addendum-save-status,
@@ -181,9 +196,6 @@ html:has(.addendum-wizard) { scroll-padding: 88px 0 96px; }
 .studio.addendums-studio .studio-breadcrumb ol { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 16px 32px 0; list-style: none; font-size: 14px; color: var(--studio-text-soft); }
 .studio.addendums-studio .studio-breadcrumb li { display: flex; align-items: center; gap: 6px; }
 
-.studio.addendums-studio .addendums-landing .addendums-page-nav a { min-height: 44px; padding: 0; font-size: 14px; }
-.studio.addendums-studio .addendums-landing .addendums-page-nav a:first-child { border-bottom: 0; color: inherit; }
-.studio.addendums-studio .addendums-landing .addendums-page-nav a:hover { color: var(--studio-accent-text); text-decoration: underline; text-underline-offset: 4px; }
 
 .studio.addendums-studio .addendums-landing :is(p, .studio-pill, .studio-outline-btn, .addendums-assets-eyebrow, .addendums-assets-badge, .addendums-assets-count, .addendums-assets-panel-count) { font-size: 13px; }
 .studio.addendums-studio .addendums-landing .addendums-heading p { font-size: 15px; }
@@ -218,7 +230,6 @@ html:has(.addendum-wizard) { scroll-padding: 88px 0 96px; }
   .studio.addendums-studio .addendums-landing .addendums-heading { gap: 12px; margin-bottom: 12px; }
   .studio.addendums-studio .addendums-landing .addendums-heading h1 { font-size: 26px; }
   .studio.addendums-studio .addendums-landing .addendums-heading p { display: none; }
-  .studio.addendums-studio .addendums-landing .addendums-page-nav { display: none; }
   .studio.addendums-studio .addendums-landing .addendums-tools nav { max-width: 100%; overflow-x: auto; }
   .studio.addendums-studio .addendums-landing .addendums-tools nav button { flex: none; }
   .studio.addendums-studio .addendums-landing .scope-template-card { gap: 6px; padding: 16px; }
@@ -431,3 +442,127 @@ html:has(.addendum-wizard) { scroll-padding: 88px 0 96px; }
   .studio.addendums-studio .addendum-logo-editor .addendum-appearance-choices { flex-wrap: wrap; }
   .studio.addendums-studio .addendum-logo-editor .addendum-appearance-choices > * { flex: 1 0 auto; min-width: max-content; padding-inline: 8px; }
 }
+
+/* ---------- PDF controls ---------- */
+
+.studio.addendums-studio .addendum-pdf-toolbar { flex-wrap: nowrap; gap: 8px; padding: 4px 12px; }
+.studio.addendums-studio .addendum-pdf-toolbar :is(.addendum-pdf-pagination, .addendum-pdf-zoom) { display: flex; width: auto; gap: 0; order: 0; }
+.studio.addendums-studio .addendum-pdf-toolbar .addendum-pdf-pagination > span { min-width: 0; padding-inline: 4px; white-space: nowrap; }
+/* Looks 32px high, but the transparent padding keeps a full touch target. */
+.studio.addendums-studio .addendum-pdf-toolbar button {
+  justify-content: center;
+  gap: 6px;
+  min-width: 40px;
+  height: 44px;
+  min-height: 44px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  background-clip: content-box;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.studio.addendums-studio .addendum-pdf-toolbar button:hover:not(:disabled) { background-color: var(--studio-surface-inset); }
+.studio.addendums-studio .addendum-pdf-toolbar button[aria-pressed="true"] { background-color: var(--studio-accent-soft); color: var(--studio-accent-text); }
+.studio.addendums-studio .addendum-pdf-toolbar button svg { width: 18px; height: 18px; }
+.studio.addendums-studio .addendum-pdf-toolbar button:has(svg) > span { padding-inline-end: 8px; }
+.studio.addendums-studio .addendum-pdf-toolbar button:has(svg) > svg { margin-inline-start: 8px; }
+.studio.addendums-studio .addendum-pdf-toolbar .addendum-pdf-open { justify-content: center; gap: 6px; min-width: 36px; margin: 0; }
+@container (max-width: 520px) {
+  .studio.addendums-studio .addendum-pdf-toolbar { gap: 4px; padding: 4px 8px; }
+  .studio.addendums-studio .addendum-pdf-toolbar :is(button, .addendum-pdf-open) { min-width: 32px; }
+  .studio.addendums-studio .addendum-pdf-toolbar :is(.addendum-pdf-zoom button > span, .addendum-pdf-open > span) { display: none; }
+  .studio.addendums-studio .addendum-pdf-toolbar button:has(svg) > svg { margin: 0; }
+}
+/* Phones narrower than 390px have no room for the page arrows in the same row. */
+@container (max-width: 280px) {
+  .studio.addendums-studio .addendum-pdf-toolbar { flex-wrap: wrap; justify-content: center; }
+}
+
+/* ---------- Workspace sections ---------- */
+
+/* Each section sits on its own shade of gray, across the whole screen, so it is clear where one ends. */
+.studio.addendums-studio .addendums-landing {
+  --band-space: 28px;
+  /* Light, dark, light: neighbours must differ clearly, more than all three must differ from each other. */
+  --band-scopes: #e3e5e8;
+  --band-templates: #f8f9fa;
+  --band-settings: #d6d9dd;
+  --band-line: #c3c7cd;
+  --sections-menu: 60px;
+}
+.studio.addendums-studio[data-studio-theme="dark"] .addendums-landing {
+  --band-scopes: #23262c;
+  --band-templates: #0c0d10;
+  --band-settings: #2c3037;
+  --band-line: #454b55;
+}
+/* Secondary text needs more contrast on the darkest gray. */
+.studio.addendums-studio:not([data-studio-theme="dark"]) .addendums-landing #addendums-settings { --studio-text-soft: #4b5260; }
+.studio.addendums-studio .addendums-landing :is(#addendums-documents, #addendums-templates) { margin-bottom: calc(var(--band-space) * 2); }
+.studio.addendums-studio .addendums-landing :is(#addendums-documents, #addendums-templates, #addendums-settings) { scroll-margin-top: calc(var(--sections-menu) + var(--band-space)); }
+/* The list is a white card, so its tint is painted around it. */
+.studio.addendums-studio .addendums-landing #addendums-documents {
+  box-shadow: 0 0 0 100vmax var(--band-scopes);
+  clip-path: inset(calc(var(--band-space) * -1) -100vmax);
+}
+/* A border image reaches the screen edges without adding width, and does not clip menus. */
+.studio.addendums-studio .addendums-landing #addendums-templates { border-image: linear-gradient(var(--band-line) 1px, var(--band-templates) 1px) fill 0 / 0 / var(--band-space) 100vw; }
+.studio.addendums-studio .addendums-landing #addendums-settings { border-image: linear-gradient(var(--band-line) 1px, var(--band-settings) 1px) fill 0 / 0 / var(--band-space) 100vw 48px; }
+.studio.addendums-studio .addendums-main.addendums-landing { padding-bottom: 48px; }
+
+.studio.addendums-studio .scope-sections {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--sections-menu);
+  margin-bottom: var(--band-space);
+  /* A bar across the whole screen, with a line under it. */
+  border-image: linear-gradient(to top, var(--studio-hairline-strong) 1px, var(--studio-surface) 1px) fill 0 / 0 / 0 100vw;
+}
+.studio.addendums-studio .scope-sections > span { margin-right: 8px; font-size: 13px; color: var(--studio-text-soft); }
+.studio.addendums-studio .scope-sections a {
+  display: inline-grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  color: var(--studio-text-soft);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+/* Reserves the width of the bold text, so the menu does not shift when the current section changes. */
+.studio.addendums-studio .scope-sections a::after { content: attr(data-label) / ""; height: 0; overflow: hidden; visibility: hidden; font-weight: 700; }
+.studio.addendums-studio .scope-sections a:hover { background: var(--studio-surface-inset); color: var(--studio-text); }
+.studio.addendums-studio .scope-sections a[aria-current] { background: var(--studio-accent-soft); color: var(--studio-accent-text); font-weight: 700; }
+.studio.addendums-studio .scope-sections a:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: -2px; }
+@media (max-width: 700px) {
+  .studio.addendums-studio .scope-sections { justify-content: space-between; }
+  .studio.addendums-studio .scope-sections > span { display: none; }
+  .studio.addendums-studio .scope-sections a { padding: 0 10px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .studio.addendums-studio:has(.addendums-landing) { scroll-behavior: smooth; }
+}
+
+/* ---------- Light and dark ---------- */
+
+.studio.addendums-studio .scope-topbar { display: flex; align-items: flex-start; justify-content: space-between; }
+.studio.addendums-studio .scope-theme { display: flex; align-items: center; min-height: 44px; margin: 6px 32px 0 0; padding: 0; border: 0; background: none; color: var(--studio-text-soft); cursor: pointer; }
+/* Two halves of one pill; the filled half is the theme in use. */
+.studio.addendums-studio .scope-theme > span { display: grid; place-items: center; width: 34px; height: 30px; border: 1px solid var(--studio-hairline-strong); background: var(--studio-surface); }
+.studio.addendums-studio .scope-theme > span:first-child { border-radius: 15px 0 0 15px; }
+.studio.addendums-studio .scope-theme > span:last-child { border-left: 0; border-radius: 0 15px 15px 0; }
+.studio.addendums-studio .scope-theme[aria-checked="false"] > span:first-child,
+.studio.addendums-studio .scope-theme[aria-checked="true"] > span:last-child { background: var(--studio-accent-soft); color: var(--studio-accent-text); }
+.studio.addendums-studio .scope-theme:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 2px; border-radius: 15px; }
+@media (max-width: 700px) { .studio.addendums-studio .scope-theme { margin: 2px 16px 0 0; } }

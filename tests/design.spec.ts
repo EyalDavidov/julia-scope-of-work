@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { continueTo, expectStep, fillScope, goToStep, openOlderDraft, openScope, savedScope, startFromTemplate, WORKSPACE } from "./helpers";
+import { continueTo, expectStep, fillScope, goToStep, lowContrastText, openOlderDraft, openScope, savedScope, startFromTemplate, WORKSPACE } from "./helpers";
 
 test("the header always says which scope is open, for whom and in what state", async ({ page }) => {
   await startFromTemplate(page, "Interior painting");
@@ -517,4 +517,104 @@ test.describe("One work menu for every scope", () => {
     await expect(job.getByLabel("Countertops specification")).toHaveValue("White quartz");
     expect(await job.getByRole("checkbox", { checked: true }).count()).toBeGreaterThan(1);
   });
+});
+
+test("the PDF controls take one compact row, also with several pages", async ({ page }) => {
+  await openScope(page, "Maple Street repaint");
+  await goToStep(page, "Work & dates");
+  await page.getByLabel("Describe the work").fill("Prepare the walls and apply two coats. ".repeat(150));
+  await goToStep(page, "Document");
+  await expect(page.getByRole("button", { name: "Next PDF page" })).toBeEnabled();
+  const toolbar = page.locator(".addendum-pdf-toolbar");
+  const controls = await toolbar.locator("button, a").all();
+  expect(controls).toHaveLength(7);
+  const boxes = await Promise.all(controls.map(async (control) => (await control.boundingBox())!));
+  // One row, and still a full touch height.
+  expect(new Set(boxes.map((box) => Math.round(box.y + box.height / 2))).size).toBe(1);
+  expect(Math.min(...boxes.map((box) => box.height))).toBeGreaterThanOrEqual(44);
+  const bar = (await toolbar.boundingBox())!;
+  expect(bar.height).toBeLessThanOrEqual(56);
+  expect(Math.min(...boxes.map((box) => box.x))).toBeGreaterThanOrEqual(bar.x);
+  expect(Math.max(...boxes.map((box) => box.x + box.width))).toBeLessThanOrEqual(bar.x + bar.width);
+  await page.getByRole("button", { name: "Fit PDF to page" }).click();
+  await expect(page.getByRole("button", { name: "Fit PDF to page" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the section menu stays in view and follows the scroll", async ({ page }) => {
+  await page.goto(WORKSPACE);
+  const menu = page.getByRole("navigation", { name: "Scope of Work sections" });
+  const current = menu.locator('[aria-current="location"]');
+  await expect(page.getByRole("link", { name: "Oak Avenue cabinets" })).toBeVisible();
+  await expect(current).toHaveText("Your scopes");
+  for (const [link, heading] of [
+    ["Defaults & assets", "Company defaults"],
+    ["Templates", "Start with the right scope"],
+    ["Your scopes", "Your scopes of work"],
+  ]) {
+    await menu.getByRole("link", { name: link }).click();
+    await expect(current).toHaveText(link);
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    // The menu must not cover the start of the section it leads to.
+    const title = page.getByRole("heading", { name: heading, exact: true }).or(page.getByText(heading, { exact: true })).first();
+    await expect(title).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(async () => (await title.boundingBox())!.y - (await menu.boundingBox())!.y - (await menu.boundingBox())!.height)
+      .toBeGreaterThanOrEqual(0);
+  }
+  await page.getByRole("button", { name: "Edit company defaults" }).scrollIntoViewIfNeeded();
+  await page.locator("#addendums-settings").evaluate((section) => section.scrollIntoView({ block: "end", behavior: "instant" }));
+  await expect(current).toHaveText("Defaults & assets");
+});
+
+test.describe("Light and dark", () => {
+  const app = (page: Page) => page.locator(".addendums-studio").first();
+  const surface = (page: Page) => page.locator("#addendums-documents").evaluate((section) => getComputedStyle(section).backgroundColor);
+
+  test("the choice applies everywhere and survives a refresh", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto(WORKSPACE);
+    const dark = page.getByRole("switch", { name: "Dark mode" });
+    await expect(dark).not.toBeChecked();
+    const light = await surface(page);
+    await dark.click();
+    await expect(dark).toBeChecked();
+    expect(await surface(page)).not.toBe(light);
+    await page.reload();
+    await expect(dark).toBeChecked();
+    // Dialogs are drawn outside the page, so they need the choice too.
+    await page.getByRole("button", { name: "Delete Maple Street repaint" }).click();
+    const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+    await expect(dialog.locator("xpath=ancestor::*[@data-studio-theme][1]")).toHaveAttribute("data-studio-theme", "dark");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("link", { name: "Maple Street repaint" }).click();
+    await expectStep(page, "Customer");
+    await expect(app(page)).toHaveAttribute("data-studio-theme", "dark");
+  });
+
+  test("the first visit follows the system, and a choice overrides it", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto(WORKSPACE);
+    const dark = page.getByRole("switch", { name: "Dark mode" });
+    await expect(dark).toBeChecked();
+    await dark.click();
+    await expect(app(page)).toHaveAttribute("data-studio-theme", "light");
+    await page.reload();
+    await expect(dark).not.toBeChecked();
+    await expect(app(page)).toHaveAttribute("data-studio-theme", "light");
+  });
+
+  for (const theme of ["light", "dark"] as const) {
+    test(`text is readable on every screen in ${theme} mode`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto(WORKSPACE);
+      await expect(page.getByRole("link", { name: "Oak Avenue cabinets" })).toBeVisible();
+      await expect(app(page)).toHaveAttribute("data-studio-theme", theme);
+      await expect.soft.poll(() => lowContrastText(page), "workspace").toEqual([]);
+      await openScope(page, "Maple Street repaint");
+      for (const step of ["Customer", "Work & dates", "Payments", "Document", "Review"] as const) {
+        await goToStep(page, step);
+        await expect.soft.poll(() => lowContrastText(page), step).toEqual([]);
+      }
+    });
+  }
 });
