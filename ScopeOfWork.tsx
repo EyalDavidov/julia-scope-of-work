@@ -723,19 +723,6 @@ const emptyData: PreJobDataValue = {
     setState((s) => ({ ...s, ...p }));
     setPreview(null);
   }, []);
-  const appliedDefaults = useRef<string | null>(null);
-  useEffect(() => {
-    if (!library.data || sent || !canManage) return;
-    const defaults = library.data.defaults;
-    const version = JSON.stringify([defaults.companyId, defaults.revision, defaults.payload, defaults.resourceIds]);
-    if (appliedDefaults.current === version) return;
-    appliedDefaults.current = version;
-    const next = documentDefaults(defaults.payload);
-    setSelectedResources({ ...defaults.resourceIds });
-    patch(next as Partial<AddendumWizardState>);
-    setLogo(next.logoDataUrl ?? null);
-    setAppearance(appearanceFromPayload(next));
-  }, [library.data, sent, canManage, patch]);
   useEffect(() => {
     let active = true;
     Promise.allSettled([
@@ -6848,8 +6835,8 @@ const descriptions: Record<AddendumResourceKind, string> = {
         )}
       </div>
       <p className="addendums-settings-note">
-        Company defaults apply automatically when you open an editable scope of work, including existing drafts.
-        Sent documents stay unchanged.
+        Company defaults apply to new scopes of work only.
+        Existing drafts and sent documents keep their own settings.
       </p>
       {library.loading && <p role="status">Loading saved settings…</p>}
       {library.error && (

@@ -20,3 +20,30 @@ export async function continueTo(page: Page, step: string) {
   await page.getByRole("button", { name: /^Continue/ }).click();
   await expectStep(page, step);
 }
+
+export interface SavedScope {
+  title: string;
+  status: string;
+  revision: number;
+  payload: Record<string, unknown>;
+}
+
+/** Reads what was really stored, so a test does not rely on what the screen claims. */
+export async function savedScope(page: Page, title: string): Promise<SavedScope | undefined> {
+  return page.evaluate(
+    (wanted) =>
+      new Promise<SavedScope | undefined>((resolve, reject) => {
+        const open = indexedDB.open("julia-scope-exercise", 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const read = open.result.transaction("workspace").objectStore("workspace").get("demo");
+          read.onerror = () => reject(read.error);
+          read.onsuccess = () => {
+            open.result.close();
+            resolve(read.result?.scopes.find((scope: SavedScope) => scope.title === wanted));
+          };
+        };
+      }),
+    title,
+  );
+}
