@@ -3,3 +3,5 @@ node_modules/
 *.tsbuildinfo
 test-results/
 playwright-report/
+# Copied from pdfjs-dist by npm install
+public/pdf.worker.min.mjs

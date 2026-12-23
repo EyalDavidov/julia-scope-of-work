@@ -2,6 +2,8 @@
 
 My submission for the Julia AI frontend and QA exercise. A project manager prepares a renovation scope on a laptop, returns to it on a phone, and sends the client a PDF.
 
+**Live demo:** https://julia-scope-of-work-production.up.railway.app. Data stays in each browser, so a scope made on a laptop does not appear on a phone.
+
 QA notes, fixed bugs and open issues are in [REVIEW.md](REVIEW.md).
 
 ## Run it
@@ -51,7 +53,7 @@ About 3.5 hours, which is over the 2 hour limit. I chose to continue past it to 
 
 1. **Payment terms in the PDF.** The payment method still prints as a stored value such as "split", and the deposit has no currency.
 2. **PDF rendering at its source.** The line break and job site fixes prepare the data in `ScopeOfWork.tsx`, because the renderer is in the bundled dependency. The renderer should handle both itself. Line breaks in the signing statement and footer are still lost.
-3. **A real phone and a full keyboard-only pass.** Phone checks so far used an emulated 390x844 screen with touch.
+3. **A full keyboard-only and screen reader pass.** Single interactions are tested by keyboard, but not the whole flow.
 4. **Document on a phone.** A switch between the options and the preview, instead of scrolling between them.
 5. **Dependencies.** `npm audit` reports known issues in the supplied versions, including Next.js. I left the versions as received, because an upgrade needs its own testing.
 

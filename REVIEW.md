@@ -1,23 +1,33 @@
 # QA review
 
+## What was tested
+
+| How | Where | What |
+|---|---|---|
+| Automated browser (Chromium) | 1440x900 and 390x844 with touch | 134 Playwright checks: the full flow, every fixed bug that has a test, and the redesign |
+| By hand, by the author | A real phone, on the deployed site | The full flow once: template, customer, work, price, PDF, send and refresh. Also typing with the keyboard open, the bottom bar, "Open PDF" and dark mode. Everything worked |
+
+- **Interactions covered:** choosing a template or a blank scope, reopening and deleting drafts, customer search by keyboard, adding, ordering and removing jobs with Undo, dates, prices, deposit and schedule, logo and saved notes, zoom, creating and sending the PDF, refresh, and leaving with unsaved changes.
+- **Where the full suite passed:** the development server, a production build from a fresh clone, and the deployed site.
+- **Retested one by one by hand:** B1 only. The other fixes were retested in the automated browser, and by hand only as far as the phone pass above reached them.
+- **Not tested:** a full keyboard-only pass, a screen reader, and browsers other than Chromium in the automated tests.
+- **One unexplained failure:** the PDF controls test failed once in a full run. It then passed 30 repeated runs and every full run since.
+
+Bugs are numbered in the order they were found. B9 was a work item, not a bug.
+
 ## Product decisions and assumptions
 
-- **Company defaults apply to new scopes only.** The UI copy contradicts itself on this. Existing drafts keep their own document settings, because the brief says saved drafts and settings survive refresh.
+- **Company defaults apply to new scopes only.** The original UI text contradicted itself on this. Existing drafts keep their own document settings, because the brief says saved drafts and settings survive refresh.
 - **No automatic finish date.** The Dates step said that choosing a start date sets the finish date one year later, but the code did not do this. One year does not suit a renovation scope, so the sentence was corrected and the finish date stays manual.
-
 - **One "Save & close" replaces "Save draft" and "Close".** Autosave already stores drafts. If the save fails, the scope stays open and offers Retry.
-
 - **Work & dates is one page.** Jobs, details, wording and dates are together, without inner steps. All jobs are chosen first and their details come below.
 - **"Replace scope" was removed.** Removing a job and adding another does the same, and a removed job can be restored with Undo.
 - **A blank scope can be written freely.** Before, a scope with no template had no text field. This was a gap in the flow, not a regression.
-
 - **Payments is one page.** Price, method, deposit and schedule are together, with a summary always at the side, or at the top on a phone. The inner "Review" tab was removed because the wizard has its own Review step.
 - **A schedule that does not add up is a notice, not an error.** Terms may still be under discussion, so the manager can continue.
-
 - **Draft and Ready scopes can be deleted, sent ones cannot.** The customer already has a sent document, and the API treats it as read-only. Deleting asks for confirmation because it cannot be undone.
 - **Deleting goes to the local store directly.** The exercise API has no delete. The code is one small function, `deleteScope`, that checks the status and revision. A real product needs a server endpoint for it.
 - **A finish date is asked for only when there is one.** Clearing the "Set a finish date" checkbox also clears the stored date.
-
 - **One work menu for every scope.** Before, a new scope offered only the 3 company templates, while an existing sample offered 30 work types, because the two are saved in different formats. Now both offer the templates and the 30 work types, and every job has a required work area.
 - **Jobs chosen from the work types are saved in the template format.** Wording, prices and the PDF then have one source. The alternative, keeping both formats in one scope, would give two sources for each.
 - **Older drafts that already have jobs keep their previous editor**, without a work area field. Converting them could change wording or prices that were already agreed.
@@ -48,8 +58,8 @@
 ### Shared checks for B2 to B8, B10 and B11
 
 - **Tests:** `tests/bugs.spec.ts`, one or more per bug, named by its number. At 1440x900 each bug's test failed before the fix because of the bug itself. For B2, the test of older leaked data also failed.
-- **Rerun:** the full suite (36 tests across 1440x900 and 390x844) passed three times in a row, 108 of 108. Type check passed. `npm run build` was not run.
-- **Checked by:** Claude, in an automated browser, plus a review of the diff. Retest by hand by the author: not done yet.
+- **Rerun:** the full suite (36 tests across 1440x900 and 390x844) passed three times in a row, 108 of 108. Type check passed.
+- **Checked by:** Claude, in an automated browser, plus a review of the diff.
 
 ### B2. A saved asset carries customer details into other scopes
 
@@ -138,8 +148,8 @@
 
 - **Found by:** the author, by hand. Claude confirmed B12 and B13 in an automated browser, and B14 first by reading the code.
 - **Tests:** B12 in `tests/bugs.spec.ts`; B13 and B14 in `tests/design.spec.ts`. The B12 and B13 tests failed before the fix. The first B14 test failed for a wrong locator, so B14 has no confirmed failing run.
-- **Rerun:** the full suite passed at 1440x900 and 390x844, 60 of 60. Type check passed. `npm run build` was not run.
-- **Checked by:** Claude, in an automated browser, plus a review of the diff. Retest by hand by the author: not done yet.
+- **Rerun:** the full suite passed at 1440x900 and 390x844, 60 of 60. Type check passed.
+- **Checked by:** Claude, in an automated browser, plus a review of the diff.
 
 ### B12. The payment due date is not a usable date field
 
@@ -178,9 +188,9 @@
 - **Root cause:** choosing a job also opened and scrolled to its details, and the list was sorted by selection.
 - **Failing test:** `tests/design.spec.ts`, "Work & dates is one page". Its first seven tests failed before the change. An eighth covers a fault found in review: Undo restored a job without its price.
 - **Fix:** choosing only chooses, and the list order is fixed. Details open from a separate list below.
-- **Rerun:** the full suite passed at 1440x900 and 390x844, 76 of 76. Type check passed. `npm run build` was not run.
+- **Rerun:** the full suite passed at 1440x900 and 390x844, 76 of 76. Type check passed.
 - **Data check:** the same edits were made before and after the change, on an older draft and on a template scope. The saved values were identical at both sizes.
-- **Checked by:** Claude, in an automated browser, plus a review of the diff. Retest by hand by the author: not done yet.
+- **Checked by:** Claude, in an automated browser, plus a review of the diff.
 
 ### B16. A saved total price cannot be changed
 
@@ -191,9 +201,9 @@
 - **Root cause:** only job prices had a field. The single total is supported by the data and the PDF, but nothing edited it.
 - **Failing test:** `tests/design.spec.ts`, "Payments is one page". All four tests failed before the change.
 - **Fix:** a Total price field, shown until a job has its own price.
-- **Rerun:** the full suite passed at 1440x900 and 390x844, 84 of 84. Type check passed. `npm run build` was not run.
+- **Rerun:** the full suite passed at 1440x900 and 390x844, 84 of 84. Type check passed.
 - **Data check:** the same method, deposit and schedule were entered before and after the change, with a single total and with a job price. The saved values were identical at both sizes.
-- **Checked by:** Claude, in an automated browser, plus a review of the diff. Retest by hand by the author: not done yet.
+- **Checked by:** Claude, in an automated browser, plus a review of the diff.
 
 ### B17. An uploaded logo covers the page
 
@@ -204,7 +214,7 @@
 - **Root cause:** the kit limits the preview size only inside its own dialogs, not in the wizard. On a phone, the settings column also had no minimum width of zero, so its widest option stretched it 64px too far.
 - **Fix:** a fixed 136x76 frame that keeps the logo's proportions, and a settings column that cannot outgrow the screen.
 - **Tests:** the size check failed at 1440x900 before the fix. The overflow check failed at 390x844 without its own fix, and both pass now.
-- **Checked by:** reported by the author. Claude reproduced and retested it in an automated browser. Retest by hand by the author: not done yet.
+- **Checked by:** reported by the author. Claude reproduced and retested it in an automated browser.
 
 ### B18. Choosing saved work seems to do nothing
 
@@ -216,7 +226,7 @@
 - **Fix:** saved work is a button next to the other jobs, with the same mark after a press. Plain wording becomes the job's description. Alternative: keep the dropdown and add a message, a smaller change, but a list with one choice stays.
 - **Behaviour change:** saved work is now always its own job. The older editor used to merge bulleted wording into a selected job of the same type. The sample has no such saved work.
 - **Tests:** both editors, at both sizes. They failed before the fix, because the buttons did not exist, and pass now. The original behaviour was reproduced separately in an automated browser.
-- **Checked by:** reported by the author. Claude reproduced and retested it in an automated browser. Retest by hand by the author: not done yet.
+- **Checked by:** reported by the author. Claude reproduced and retested it in an automated browser.
 
 ### B19. Line breaks disappear in the client PDF
 
@@ -247,7 +257,7 @@
 - **Fix:** the summary shows the total price, payment method and deposit. Without an email, the bottom bar says so from the start, and after creating the PDF its button leads to the email field.
 - **Decision:** creating a PDF without an email is still allowed, for printing or sharing by hand. Blocking it would be simpler, but takes that away.
 
-B19 to B21 have tests at 1440x900 and 390x844 that failed before the fixes and pass now. The PDF tests read the text of the PDF itself. **Checked by:** Claude, in an automated browser. Retest by hand by the author: not done yet.
+B19 to B21 have tests at 1440x900 and 390x844 that failed before the fixes and pass now. The PDF tests read the text of the PDF itself. **Checked by:** Claude, in an automated browser.
 
 ## Open issues
 
@@ -265,9 +275,9 @@ B19 to B21 have tests at 1440x900 and 390x844 that failed before the fixes and p
 - **Impact:** the customer reads "split" instead of a clear payment term.
 - **Why it is deferred:** the cause is in the bundled dependency. `documentPayload` in `ScopeOfWork.tsx` could rename the method before drawing, as it does for the work lines.
 
-## Deferred decisions and improvement ideas
+## Improvement idea
 
-Not bugs, and not part of the current fixes. Decide at the end, or hand over as suggestions to the company.
+Not a bug, and not part of this submission.
 
 ### I1. Undo the changes made since a scope was opened
 
@@ -275,5 +285,5 @@ Not bugs, and not part of the current fixes. Decide at the end, or hand over as 
 - **Idea:** keep a copy of the scope as it was when opened, and let the manager return to it. Autosave stays as it is.
 - **Option A:** ask on every Close whether to keep the changes or go back. Hard to miss, but it interrupts every close.
 - **Option B:** close at once and show "Changes saved · Undo" on the workspace. Does not interrupt, but is easier to miss.
-- **Open questions:** going back is also a save, so a Ready scope would become Draft. A new scope has no earlier version, and the API has no delete. The copy is lost on refresh.
+- **Open questions:** going back is also a save, so a Ready scope would become Draft. A new scope has no earlier version. The copy is lost on refresh.
 - **Status:** deferred, no option chosen.
