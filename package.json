@@ -7,6 +7,7 @@
     "build": "next build",
     "typecheck": "tsc --noEmit",
     "start": "next start",
+    "test": "playwright test",
     "postinstall": "node scripts/pdf-worker.cjs"
   },
   "dependencies": {
@@ -23,6 +24,7 @@
     "julia-exercise-kit": "file:vendor/julia-exercise-kit.tgz"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "typescript": "5.9.3",
     "@types/react": "18.3.26",
     "@types/react-dom": "18.3.7",
