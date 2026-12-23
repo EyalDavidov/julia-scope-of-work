@@ -1,0 +1,31 @@
+{
+  "name": "julia-scope-of-work",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "typecheck": "tsc --noEmit",
+    "start": "next start",
+    "postinstall": "node scripts/pdf-worker.cjs"
+  },
+  "dependencies": {
+    "next": "14.2.35",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "date-fns": "3.6.0",
+    "date-fns-tz": "3.2.0",
+    "lucide-react": "1.8.0",
+    "react-icons": "5.5.0",
+    "pdfjs-dist": "5.4.624",
+    "pdf-lib": "1.17.1",
+    "xlsx": "0.18.5",
+    "julia-exercise-kit": "file:vendor/julia-exercise-kit.tgz"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/react": "18.3.26",
+    "@types/react-dom": "18.3.7",
+    "@types/node": "20.19.25"
+  }
+}
