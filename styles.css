@@ -222,3 +222,114 @@ html:has(.addendum-wizard) { scroll-padding: 88px 0 96px; }
   .studio.addendums-studio .addendums-landing .scope-template-card { gap: 6px; padding: 16px; }
   .studio.addendums-studio .addendums-landing .scope-template-top { display: none; }
 }
+
+/* ---------- Work & dates ---------- */
+
+.studio.addendums-studio .scope-work { display: grid; gap: 20px; min-width: 0; }
+/* A column, not a grid: a sticky grid item cannot leave its own row. */
+.studio.addendums-studio .scope-work .scope-picker { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.studio.addendums-studio .scope-card {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid var(--studio-hairline-strong);
+  border-radius: 14px;
+  background: var(--studio-surface);
+}
+.studio.addendums-studio .scope-card h3 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
+.studio.addendums-studio .scope-card p { margin: 0; font-size: 14px; line-height: 1.6; }
+.studio.addendums-studio .scope-card > button,
+.studio.addendums-studio .scope-job-form > button { justify-self: start; }
+
+.studio.addendums-studio .scope-picker [role="group"] button,
+.studio.addendums-studio .scope-add-jobs button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 56px;
+  padding: 12px 16px;
+  border: 1px solid var(--studio-hairline-strong);
+  border-radius: 12px;
+  background: var(--studio-surface);
+  color: var(--studio-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.studio.addendums-studio .scope-picker [role="group"] button[aria-pressed="true"] {
+  border-color: var(--studio-accent);
+  background: var(--studio-accent-soft);
+}
+.studio.addendums-studio .scope-picker [role="group"] button > svg { flex-shrink: 0; color: var(--studio-accent-text); }
+.studio.addendums-studio .scope-add-jobs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.studio.addendums-studio .scope-add-jobs button:hover { border-color: var(--studio-accent); }
+.studio.addendums-studio .scope-add-jobs button:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 2px; }
+.studio.addendums-studio .scope-add-jobs small { flex-shrink: 0; font-size: 13px; color: var(--studio-text-soft); }
+
+/* Undo stays in view above the footer, wherever the job was removed. */
+.studio.addendums-studio .scope-job-removed { position: sticky; bottom: 88px; z-index: 3; background: var(--studio-surface); box-shadow: 0 4px 16px #0000001f; }
+
+/* Job details: chosen jobs on the left, the open one beside them. */
+.studio.addendums-studio .scope-jobs { display: grid; grid-template-columns: 240px minmax(0, 1fr); column-gap: 24px; }
+.studio.addendums-studio .scope-job-tab {
+  grid-column: 1;
+  display: grid;
+  gap: 4px;
+  min-height: 56px;
+  margin-bottom: 6px;
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--studio-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.studio.addendums-studio .scope-job-tab small { font-size: 13px; font-weight: 400; color: var(--studio-text-soft); }
+.studio.addendums-studio .scope-job-tab:hover { background: var(--studio-surface-inset); }
+.studio.addendums-studio .scope-job-tab[aria-expanded="true"] { border-color: var(--studio-accent); background: var(--studio-accent-soft); }
+.studio.addendums-studio .scope-job-tab:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 2px; }
+.studio.addendums-studio .scope-job-body { grid-column: 2; grid-row: 1 / -1; min-width: 0; padding-inline-start: 24px; border-inline-start: 1px solid var(--studio-hairline); }
+.studio.addendums-studio .scope-job-form { display: grid; gap: 16px; min-width: 0; }
+.studio.addendums-studio .scope-job-form details { margin: 0; padding: 0; border: 0; background: none; }
+.studio.addendums-studio .scope-job-form fieldset { margin: 0; padding: 0; border: 0; }
+.studio.addendums-studio .scope-job-form legend { padding: 0; margin-bottom: 8px; font-size: 15px; }
+
+/* The kit has no styles for this control. */
+.studio.addendums-studio .scope-work .studio-checkbox-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px;
+  border: 0;
+  background: none;
+  color: var(--studio-text);
+  font: inherit;
+  font-size: 15px;
+  text-align: start;
+  cursor: pointer;
+}
+.studio.addendums-studio .scope-work .studio-checkbox-choice:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 2px; border-radius: 8px; }
+
+.studio.addendums-studio .scope-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 260px)); gap: 16px; }
+
+@media (max-width: 700px) {
+  .studio.addendums-studio .scope-card { padding: 16px; }
+  .studio.addendums-studio .scope-work .scope-picker [role="group"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .studio.addendums-studio .scope-picker [role="group"] button { padding: 10px; font-size: 14px; }
+  .studio.addendums-studio :is(.scope-add-jobs, .scope-dates) { grid-template-columns: minmax(0, 1fr); }
+  .studio.addendums-studio .scope-jobs { grid-template-columns: minmax(0, 1fr); }
+  .studio.addendums-studio :is(.scope-job-tab, .scope-job-body) { grid-column: 1; grid-row: auto; }
+  .studio.addendums-studio .scope-job-tab { border-color: var(--studio-hairline-strong); }
+  .studio.addendums-studio .scope-job-body { padding: 10px 0 20px; border: 0; }
+}

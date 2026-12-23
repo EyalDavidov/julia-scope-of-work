@@ -271,7 +271,6 @@ test.describe("B7: View saved PDF", () => {
 test("B8: the finish date is never set for the manager and both dates can be cleared", async ({ page }) => {
   await openScope(page, "Maple Street repaint");
   await goToStep(page, "Work & dates");
-  await page.getByRole("button", { name: /Dates$/ }).click();
   await expect(page.getByText("one year later")).toBeHidden();
   const start = page.getByLabel("Expected start date");
   const finish = page.getByLabel("Expected finish date");

@@ -6,7 +6,7 @@ import { addendumsApi, type SavedAddendumStarter, type AddendumPayload, addendum
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrgRouter } from "@/hooks/useOrgRouter";
-import { OutlineButton, SearchInput, TextField, Switch, PhotoCaptureTile, StudioDateField, StudioIcons, NativeRadio, Dialog, CheckboxChoice, PrimaryButton, Select, FileInput, ConfirmDialog, Textarea, Menu, MenuItem, IconButton, SegmentedControl, Checkbox, MultiSelect, StudioRoot, Breadcrumb, StatusPill } from "@/components/studio";
+import { OutlineButton, SearchInput, TextField, Switch, PhotoCaptureTile, StudioDateField, StudioIcons, NativeRadio, Dialog, CheckboxChoice, PrimaryButton, Select, FileInput, ConfirmDialog, Textarea, Menu, MenuItem, IconButton, SegmentedControl, Checkbox, StudioRoot, Breadcrumb, StatusPill } from "@/components/studio";
 import projectTemplatesApi from "@/lib/project-templates";
 import { type ProjectTemplate } from "@/lib/project-templates";
 import { TbArrowUpRight, TbFileDescription, TbCheck, TbAdjustments, TbCooker, TbBath, TbPaint, TbGridPattern, TbHome, TbBolt, TbDroplets, TbDoor, TbPicnicTable, TbTrees, TbAirConditioning, TbHammer, TbBorderTop, TbClipboardCheck, TbFrame, TbBorderBottom, TbStack2, TbTable, TbRoad, TbFence, TbBuildingPavilion, TbWindow, TbPool, TbWall, TbTrowel, TbDropletCheck, TbBiohazard, TbBug, TbSolarPanel, TbCarGarage } from "react-icons/tb";
@@ -568,7 +568,7 @@ const AddendumWizardSteps = [
   {
     name: "Work & dates",
     title: "What work are you proposing?",
-    hint: "Choose the work, add dates if you know them, then continue to Payments.",
+    hint: "Choose the jobs, add their details, and set dates if you know them.",
   },
   {
     name: "Payments",
@@ -1197,7 +1197,7 @@ const emptyData: PreJobDataValue = {
             </div>
           )}
           {canManage && !sent && tab === 1 && (
-            <AddendumWork st={st} set={patch} onContinue={() => moveToStep(2)} />
+            <AddendumWork st={st} set={patch} />
           )}
           {canManage && !sent && tab === 2 && (
             <AddendumPayments st={st} set={patch} />
@@ -5404,7 +5404,63 @@ const titles = [
   );
 }
 
+/**
+ * Chosen jobs, one open at a time: a list beside the details on a wide screen, an accordion on a phone.
+ * Both layouts are the same elements, so focus and typed text survive a resize.
+ */
+function JobDetails({ jobs, children }: {
+  jobs: { id: string; name: string; label?: ReactNode; note: string }[];
+  children: (id: string) => ReactNode;
+}) {
+  const [chosen, setChosen] = useState<string | null>(null);
+  const panelId = useId();
+  const open = jobs.some((job) => job.id === chosen) ? chosen : jobs[0]?.id;
+  return (
+    <div
+      role="region"
+      aria-label="Job details"
+      className="scope-jobs"
+      style={{ gridTemplateRows: `repeat(${jobs.length}, auto) 1fr` }}
+    >
+      {jobs.map((job) => (
+        <Fragment key={job.id}>
+          <button
+            type="button"
+            className="scope-job-tab"
+            aria-expanded={job.id === open}
+            aria-controls={job.id === open ? panelId : undefined}
+            onClick={(event) => {
+              const tab = event.currentTarget;
+              setChosen(job.id);
+              // On a phone the job above closes, which can push this one off the screen.
+              requestAnimationFrame(() => tab.scrollIntoView({ block: "nearest" }));
+            }}
+          >
+            {job.label ?? <span>{job.name}</span>}
+            <small>{job.note}</small>
+          </button>
+          {job.id === open && (
+            // Working in a job keeps it open when the order of the jobs changes.
+            <div id={panelId} className="scope-job-body" onFocusCapture={() => setChosen(job.id)}>
+              {children(job.id)}
+            </div>
+          )}
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+function RemovedJobNotice({ name, onUndo }: { name: string; onUndo: () => void }) {
+  return (
+    <div className={`${addendumScopeBuilderStyles.removalNotice} scope-job-removed`} role="status">
+      <span>{name} removed, including its details and price.</span>
+      <OutlineButton onClick={onUndo}>Undo</OutlineButton>
+    </div>
+  );
+}
+
 // AddendumMultiWorkPicker
+const COMMON_WORK_TYPES = 12;
 function AddendumMultiWorkPicker({
   projects,
   onChange,
@@ -5417,12 +5473,11 @@ function AddendumMultiWorkPicker({
   const [notice, setNotice] = useState("");
   const [workTypeQuery, setWorkTypeQuery] = useState("");
   const query = workTypeQuery.trim().toLocaleLowerCase();
-  const orderedTypes = [
-    ...work.filter(p => !p.serviceId).map(p => SCOPE_WORK_TYPES.find(t => t.id === p.workTypeId)).filter((t): t is (typeof SCOPE_WORK_TYPES)[number] => Boolean(t)),
-    ...SCOPE_WORK_TYPES.filter(t => !work.some(p => !p.serviceId && p.workTypeId === t.id)),
-  ];
-  const visibleTypes = orderedTypes.filter(t => t.name.toLocaleLowerCase().includes(query));
-  const visibleSelectedCount = visibleTypes.filter(t => work.some(p => !p.serviceId && p.workTypeId === t.id)).length;
+  const [showAll, setShowAll] = useState(false);
+  // The order never changes, so a press cannot move the next job away from the finger.
+  const visibleTypes = SCOPE_WORK_TYPES.filter((type, index) => query
+    ? type.name.toLocaleLowerCase().includes(query)
+    : showAll || index < COMMON_WORK_TYPES || work.some(p => !p.serviceId && p.workTypeId === type.id));
   const services = library.data?.defaults.services ?? [];
   const visibleServices = services.filter(service => `${service.name} ${service.category}`.toLocaleLowerCase().includes(query));
   const [saving, setSaving] = useState(false);
@@ -5444,43 +5499,18 @@ function AddendumMultiWorkPicker({
       active = false;
     };
   }, []);
-  const [active, setActive] = useState<string | null>(
-    null,
-  );
-  const panelId = useId();
   const [removed, setRemoved] = useState<{
     project: AddendumWorkProject;
     index: number;
   } | null>(null);
-  const current = work.find((p) => p.id === active);
-  const type = current?.serviceId ? undefined : SCOPE_WORK_TYPES.find((t) => t.id === current?.workTypeId);
-  const openJob = (id: string) => {
-    setActive(id);
-    requestAnimationFrame(() =>
-      document
-        .getElementById(`${panelId}-${id}-header`)
-        ?.scrollIntoView({ block: "start" }),
-    );
-  };
-  const patchItem = (id: string, patch: Record<string, unknown>) =>
-    onChange(
-      work.map((p) =>
-        p.id === active
-          ? {
-              ...p,
-              items: p.items.map((i) => (i.id === id ? { ...i, ...patch } : i)),
-            }
-          : p,
-      ),
-    );
   return (
-    <div className={`${addendumScopeBuilderStyles.panel} ${addendumScopeBuilderStyles.multiPicker}`}>
+    <div className={`${addendumScopeBuilderStyles.panel} ${addendumScopeBuilderStyles.multiPicker} scope-picker`}>
+      <section className="scope-card">
+      <h3>Choose the work</h3>
       <p className={addendumScopeBuilderStyles.hint}>
-        Choose one or more jobs. For example, you can include Kitchen and
-        Roofing in the same scope of work. Click a selected job again to remove it.
-        Use Auto fill for standard wording, then open Details and options to choose included changes and enter sizes or specifications.
+        Choose all the jobs first, then add the details of each one below. Press a job again to remove it.
       </p>
-      {work.length >= 50 && <p role="status">An scope of work can include up to 50 services or jobs. Remove one before selecting another.</p>}
+      {work.length >= 50 && <p role="status">A scope of work can include up to 50 services or jobs. Remove one before selecting another.</p>}
       {packages.length > 0 && (
         <Select
           label="Or reuse saved work"
@@ -5520,10 +5550,10 @@ function AddendumMultiWorkPicker({
                 ],
               };
               onChange(work.map((p) => (p.id === existing.id ? merged : p)));
-              openJob(existing.id);
+              setNotice(`${saved.name} was added to ${existing.name}.`);
             } else {
               onChange([...work, imported]);
-              openJob(imported.id);
+              setNotice(`${saved.name} was added.`);
             }
           }}
         />
@@ -5543,7 +5573,6 @@ function AddendumMultiWorkPicker({
               if (chosen) {
                 setRemoved({project: chosen, index: work.indexOf(chosen)});
                 onChange(work.filter(project => project.id !== chosen.id));
-                if (active === chosen.id) setActive(null);
               } else {
                 setRemoved(null);
                 onChange([...work, {
@@ -5565,110 +5594,69 @@ function AddendumMultiWorkPicker({
         onChange={(event) => setWorkTypeQuery(event.target.value)}
       />
       {query && <p role="status" className={addendumScopeBuilderStyles.hint}>{visibleTypes.length ? `${visibleTypes.length} work type${visibleTypes.length === 1 ? "" : "s"} found.` : "No work types match your search."} <OutlineButton onClick={() => setWorkTypeQuery("")}>Clear filter</OutlineButton></p>}
-      {work.length > 0 && <div className={addendumScopeBuilderStyles.selectedJobsHeading}><h4>Selected jobs ({work.length})</h4>            <OutlineButton disabled={library.loading} onClick={() => {
-              const filled = autoFillWork(work, library.data?.defaults.workDefaults);
-              onChange(filled.projects);
-              requestAnimationFrame(() => document.getElementById(`${panelId}-descriptions`)?.scrollIntoView({block:"start"}));
-              setNotice(filled.unavailable.length ? `No verified standard wording is available for: ${filled.unavailable.join(", ")}. Add company wording with the pen, or upload the manual.` : "Standard work filled. Existing edits and prices kept.");
-            }}>Auto fill</OutlineButton>
-</div>}
       <div
         className={addendumScopeBuilderStyles.jobTypes}
         role="group"
         aria-label="Choose job types"
-        id={`${panelId}-types`}
       >
-        {visibleTypes.map((t, tileIndex) => {
+        {visibleTypes.map((t) => {
           const chosen = work.find((p) => !p.serviceId && p.workTypeId === t.id);
           return (
-            <Fragment key={t.id}>
-            {!chosen && tileIndex === visibleSelectedCount && visibleSelectedCount > 0 && <h4 className={addendumScopeBuilderStyles.availableJobsHeading}>Other jobs</h4>}
             <button
+              key={t.id}
               type="button"
               aria-pressed={Boolean(chosen)}
               disabled={!chosen && work.length >= 50}
               onClick={() => {
-                if (chosen) {
-                  const remaining = toggleWorkType(work, t.id, chosen.id);
-                  setRemoved({ project: chosen, index: work.indexOf(chosen) });
-                  onChange(remaining);
-                  if (active === chosen.id) setActive(null);
-                  return;
-                }
-                setRemoved(null);
-                const id = `work-${t.id}-${crypto.randomUUID()}`;
-                onChange(toggleWorkType(work, t.id, id));
-                openJob(id);
+                setRemoved(chosen ? { project: chosen, index: work.indexOf(chosen) } : null);
+                onChange(toggleWorkType(work, t.id, `work-${t.id}-${crypto.randomUUID()}`));
               }}
             >
-              {chosen && <span className={addendumScopeBuilderStyles.jobNumber}>{work.indexOf(chosen) + 1}</span>}
               <ScopeWorkTypeLabel id={t.id} name={t.name} />
-              {chosen && (
-                <span className={addendumScopeBuilderStyles.selectedBadge}>
-                  Selected
-                </span>
-              )}
+              {chosen && <TbCheck size={20} aria-hidden="true" />}
             </button>
-            </Fragment>
           );
         })}
       </div>
-      {removed && (
-        <div className={addendumScopeBuilderStyles.removalNotice} role="status">
-          <span>
-            {removed.project.name} removed, including its selected changes and
-            prices.
-          </span>
-          <OutlineButton
-            onClick={() => {
-              const restored = [...work];
-              restored.splice(
-                Math.min(removed.index, restored.length),
-                0,
-                removed.project,
-              );
-              onChange(restored);
-              setActive(null);
-              setRemoved(null);
-            }}
-          >
-            Undo
-          </OutlineButton>
-        </div>
+      {!query && (
+        <OutlineButton className="scope-show-all" aria-expanded={showAll} onClick={() => setShowAll((value) => !value)}>
+          {showAll ? "Show fewer work types" : `Show all ${SCOPE_WORK_TYPES.length} work types`}
+        </OutlineButton>
       )}
+      </section>
       {work.length > 0 && (
-        <div className={addendumScopeBuilderStyles.selectedJobs} id={`${panelId}-descriptions`}>
+        <section className="scope-card">
           <div className={addendumScopeBuilderStyles.selectedJobsHeading}>
-            <h4>Work descriptions</h4>
-            <OutlineButton onClick={() => document.getElementById(`${panelId}-types`)?.scrollIntoView({block:"start"})}>Change selected jobs ↑</OutlineButton>
-            <p>Open Details and options for each job to review its included changes and specifications.</p>
+            <h3>Add the details</h3>
+            <OutlineButton disabled={library.loading} onClick={() => {
+              const filled = autoFillWork(work, library.data?.defaults.workDefaults);
+              onChange(filled.projects);
+              setNotice(filled.unavailable.length ? `No standard wording is available for: ${filled.unavailable.join(", ")}. Write it in the job's description.` : "Standard work filled. Existing edits and prices kept.");
+            }}>Auto fill standard wording</OutlineButton>
           </div>
           {notice && <p role="status">{notice}</p>}
-          {work.map((project, index) => (
-            <section
-              key={project.id}
-              className={addendumScopeBuilderStyles.jobSection}
-              data-open={active === project.id}
-              aria-label={`Work in ${project.name}`}
-            >
-              <div className={addendumScopeBuilderStyles.compactHeader} id={`${panelId}-${project.id}-header`}>
-                <h4><span className={addendumScopeBuilderStyles.jobNumber}>{index + 1}</span><ScopeWorkTypeLabel id={project.workTypeId ?? ""} name={project.name}/></h4>
-                <button type="button" className={addendumScopeBuilderStyles.detailsButton} aria-label={`Details and options for ${project.name}`} title={`Edit ${project.name} description`} aria-expanded={active === project.id} aria-controls={`${panelId}-${project.id}`} onClick={() => active === project.id ? setActive(null) : openJob(project.id)}>
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15Z"/></svg>
-                  <span>Details and options</span>
-                </button>
-              </div>
-              {active !== project.id && <div className={addendumScopeBuilderStyles.compactDescription}>
-                {project.description?.trim() && <p>{project.description}</p>}
-                {!project.serviceId && MANUAL_WORK_STANDARDS[project.workTypeId ?? ""]?.sourceTitle && !library.data?.defaults.workDefaults?.[project.workTypeId ?? ""] && <small className={addendumScopeBuilderStyles.hint}>Manual: {MANUAL_WORK_STANDARDS[project.workTypeId ?? ""].sourceTitle}</small>}
-                {!project.description?.trim() && project.items.length > 0 && <ul>{project.items.map(item => <li key={item.id}><strong>{item.name}</strong>{item.description && item.description !== item.name && item.description !== "To be confirmed" ? ` — ${item.description}` : ""}</li>)}</ul>}
-                {!project.description?.trim() && !project.items.length && <p className={addendumScopeBuilderStyles.hint}>Use Auto fill or the pen to add the work description.</p>}
-              </div>}
-              {active === project.id && current && (
-                <div className={addendumScopeBuilderStyles.jobBody} id={`${panelId}-${project.id}`}>
+          <JobDetails
+            jobs={work.map((project) => ({
+              id: project.id,
+              name: project.name,
+              label: <ScopeWorkTypeLabel id={project.workTypeId ?? ""} name={project.name} />,
+              note: project.items.length
+                ? `${project.items.length} detail${project.items.length === 1 ? "" : "s"}`
+                : project.description?.trim() ? "Described" : "No details yet",
+            }))}
+          >
+            {(id) => {
+              const current = work.find((p) => p.id === id);
+              if (!current) return null;
+              const type = current.serviceId ? undefined : SCOPE_WORK_TYPES.find((t) => t.id === current.workTypeId);
+              const patchItem = (itemId: string, patch: Record<string, unknown>) =>
+                onChange(work.map((p) => p.id === current.id
+                  ? { ...p, items: p.items.map((i) => (i.id === itemId ? { ...i, ...patch } : i)) }
+                  : p));
+              return (
+                <div className="scope-job-form">
                   <Textarea label={`${current.name} description`} value={current.description?.trim() ? current.description : current.items.map(i => `• ${i.description && i.description !== "To be confirmed" ? i.description : i.name}`).join("\n")} rows={5} maxLength={10000} onChange={e => onChange(work.map(p => p.id === current.id ? { ...p, description: e.target.value, descriptionEdited: true } : p))}/>
                   <div className={addendumScopeBuilderStyles.bulkActions}>
-                    <OutlineButton onClick={() => setActive(null)}>Done</OutlineButton>
                     {library.data?.canManageDefaults && current.workTypeId && !current.serviceId && <OutlineButton disabled={saving || (!current.description?.trim() && !current.items.length)} onClick={async () => {
                       setSaving(true);
                       try {
@@ -5849,10 +5837,21 @@ function AddendumMultiWorkPicker({
                   </OutlineButton>
                   </details>
                 </div>
-              )}
-            </section>
-          ))}
-        </div>
+              );
+            }}
+          </JobDetails>
+        </section>
+      )}
+      {removed && (
+        <RemovedJobNotice
+          name={removed.project.name}
+          onUndo={() => {
+            const restored = [...work];
+            restored.splice(Math.min(removed.index, restored.length), 0, removed.project);
+            onChange(restored);
+            setRemoved(null);
+          }}
+        />
       )}
     </div>
   );
@@ -6375,8 +6374,8 @@ function ScopeOfWorkBuilder({
   const [templates, setTemplates] = useState<ProjectTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [selected, setSelected] = useState<string[]>([]);
-  const [replace, setReplace] = useState(false);
+  const [query, setQuery] = useState("");
+  const [removed, setRemoved] = useState<{ instance: ScopeInstance; index: number } | null>(null);
   const load = async () => {
     setLoading(true);
     setError("");
@@ -6395,25 +6394,16 @@ function ScopeOfWorkBuilder({
   useEffect(() => {
     void load();
   }, []);
-  const chosen = templates.filter((t) => selected.includes(t.id));
-  const add = (replaceAll = false) => {
-    if (chosen.length && !disabled) {
-      const existing = replaceAll ? [] : value;
-      onChange([...existing, ...chosen.map(createScopeInstance)]);
-      setSelected([]);
-    }
-    setReplace(false);
-  };
+  const visible = templates.filter((t) => t.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const update = (id: string, patch: Partial<ScopeInstance>) =>
     onChange(value.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   const errors = validateScopeInstances(value, { final: true });
   return (
-    <div className={scopeEditorStyles.root}>
-      <div className={scopeEditorStyles.card}>
-        <h3>Scope of work</h3>
+    <div className={`${scopeEditorStyles.root} scope-picker`}>
+      <section className="scope-card">
+        <h3>Choose the work</h3>
         <p className={scopeEditorStyles.hint}>
-          Choose a Project Template to capture an independent copy. Changes here
-          apply only to this scope.
+          Add all the jobs first, then fill in each one below. Changes here apply only to this scope.
         </p>
         {loading ? (
           <p role="status">Loading Project Templates…</p>
@@ -6435,177 +6425,194 @@ function ScopeOfWorkBuilder({
           </p>
         ) : (
           <>
-            <MultiSelect
-              ariaLabel="Project Templates"
-              placeholder="Choose jobs"
-              searchable
-              options={templates.map((t) => ({ value: t.id, label: t.name }))}
-              value={selected}
-              onChange={setSelected}
-              disabled={disabled}
-            />
-            <div className={scopeEditorStyles.row}>
-              <OutlineButton
-                disabled={!chosen.length || disabled}
-                onClick={() => add()}
-              >
-                Add jobs{selected.length ? ` (${selected.length})` : ""}
-              </OutlineButton>
-              {value.length > 0 && (
-                <OutlineButton
-                  disabled={!chosen.length || disabled}
-                  onClick={() => setReplace(true)}
-                >
-                  Replace scope
-                </OutlineButton>
-              )}
+            {templates.length > 8 && (
+              <SearchInput value={query} onChange={setQuery} placeholder="Find a job" ariaLabel="Find a job" />
+            )}
+            <div className="scope-add-jobs">
+              {visible.map((template) => {
+                const count = value.filter((row) => row.sourceTemplateId === template.id).length;
+                return (
+                  <button
+                    key={template.id}
+                    type="button"
+                    disabled={disabled}
+                    aria-label={`Add ${template.name}`}
+                    onClick={() => {
+                      setRemoved(null);
+                      onChange([...value, createScopeInstance(template)]);
+                    }}
+                  >
+                    <span>+ {template.name}</span>
+                    {count > 0 && <small>{count === 1 ? "Added" : `Added ${count} times`}</small>}
+                  </button>
+                );
+              })}
             </div>
           </>
         )}
-      </div>
-      {value.map((instance, index) => (
-        <section key={instance.id} className={scopeEditorStyles.card}>
-          <div className={scopeEditorStyles.row}>
-            <strong>{instance.sourceTemplateName}</strong>
-            <OrderControls
-              index={index}
-              count={value.length}
-              disabled={disabled}
-              onMove={(direction) => {
-                const next = [...value];
-                [next[index], next[index + direction]] = [
-                  next[index + direction],
-                  next[index],
-                ];
-                onChange(next);
-              }}
-              onRemove={() =>
-                onChange(value.filter((row) => row.id !== instance.id))
-              }
-            />
-          </div>
-          <ScopeVariableForm
-            variables={instance.definition.variables}
-            values={instance.values}
-            disabled={disabled}
-            onChange={(values) => update(instance.id, { values })}
-          />
-          <Textarea
-            label={`Scope wording · ${instance.sourceTemplateName}`}
-            value={renderScopeInstances([instance])}
-            onChange={(event) => update(instance.id, { textOverride: event.target.value })}
-            rows={10}
-            maxLength={MAX_JOB_SCOPE_LENGTH}
-            disabled={disabled}
-          />
-          <p className={scopeEditorStyles.hint}>
-            Edit the complete wording for this job. Custom wording stays saved when you change values.
-          </p>
-          {instance.textOverride !== undefined && (
-            <OutlineButton disabled={disabled} onClick={() => update(instance.id, { textOverride: undefined })}>
-              Use wording from current values
-            </OutlineButton>
-          )}
-        </section>
-      ))}
+      </section>
+      {value.length > 0 && (
+        <section className="scope-card">
+          <h3>Add the details</h3>
+          <JobDetails
+            jobs={value.map((instance) => ({
+              id: instance.id,
+              name: instance.sourceTemplateName,
+              note: validateScopeInstances([instance], { final: true }).length ? "Details missing" : "Ready",
+            }))}
+          >
+            {(id) => {
+              const index = value.findIndex((row) => row.id === id);
+              const instance = value[index];
+              if (!instance) return null;
+              return (
+                <div className="scope-job-form">
+                  <ScopeVariableForm
+                    variables={instance.definition.variables}
+                    values={instance.values}
+                    disabled={disabled}
+                    onChange={(values) => update(instance.id, { values })}
+                  />
+                  <Textarea
+                    label={`Scope wording · ${instance.sourceTemplateName}`}
+                    value={renderScopeInstances([instance])}
+                    onChange={(event) => update(instance.id, { textOverride: event.target.value })}
+                    rows={8}
+                    maxLength={MAX_JOB_SCOPE_LENGTH}
+                    disabled={disabled}
+                  />
+                  <p className={scopeEditorStyles.hint}>
+                    This is what the customer will read. Wording you edit here stays when you change the details above.
+                  </p>
+                  <div className={scopeEditorStyles.row}>
+                    {instance.textOverride !== undefined && (
+                      <OutlineButton disabled={disabled} onClick={() => update(instance.id, { textOverride: undefined })}>
+                        Use wording from current values
+                      </OutlineButton>
+                    )}
+                    <OrderControls
+                      index={index}
+                      count={value.length}
+                      disabled={disabled}
+                      onMove={(direction) => onChange(move(value, index, direction))}
+                      onRemove={() => {
+                        setRemoved({ instance, index });
+                        onChange(value.filter((row) => row.id !== instance.id));
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            }}
+          </JobDetails>
       {errors.length > 0 && (
         <div className={scopeEditorStyles.error} role="status">
+          <p>You can save this draft now. Complete these details before creating the document.</p>
           {errors.map((error, i) => (
             <p key={i}>{error}</p>
           ))}
         </div>
       )}
-      {value.length > 0 && (
-        <section className={scopeEditorStyles.card}>
-          <h3>Live scope preview</h3>
-          <div className={scopeEditorStyles.preview}>{renderScopeInstances(value)}</div>
         </section>
       )}
-      <ConfirmDialog
-        open={replace}
-        onClose={() => setReplace(false)}
-        onConfirm={() => add(true)}
-        title="Replace current scope?"
-        message="This removes every current section and its custom edits and values. A fresh copy of the selected template will replace them."
-        confirmLabel="Replace scope"
-        tone="destructive"
-        trapFocus
-      />
+      {removed && (
+        <RemovedJobNotice
+          name={removed.instance.sourceTemplateName}
+          onUndo={() => {
+            const restored = [...value];
+            restored.splice(Math.min(removed.index, restored.length), 0, removed.instance);
+            onChange(restored);
+            setRemoved(null);
+          }}
+        />
+      )}
     </div>
   );
 }
 
 // AddendumWork
-const steps = ['Choose work', 'Dates'];
-  function AddendumWork({ st, set, onContinue }: { st: WizardState & {scopeDescriptionEdited?:boolean}; set: (patch: Partial<WizardState> & {scopeDescriptionEdited?:boolean}) => void; onContinue?: () => void }) {
-  const [manual, setManual] = useState(false);
-  const [step, changeStep] = useState(0);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const hasWork = addendumCompletion(st).work;
+function AddendumWork({ st, set }: { st: WizardState & {scopeDescriptionEdited?:boolean}; set: (patch: Partial<WizardState> & {scopeDescriptionEdited?:boolean}) => void }) {
+  const [replaceWording, setReplaceWording] = useState(false);
+  // Prices live on the projects, so keep removed ones: Undo then restores a job with its price.
+  const knownProjects = useRef(new Map<string, WizardState["projects"][number]>());
+  st.projects.forEach((project) => knownProjects.current.set(project.id, project));
   const structuredScope = st.scopeInstances !== undefined;
+  const jobsWording = structuredDescription(st.projects);
   // A saved description that the selected jobs did not generate was written by a person.
   const ownDescription = Boolean(st.scopeDescriptionEdited)
-    || (Boolean(st.description.trim()) && st.description !== structuredDescription(st.projects));
-  const scopeErrors = structuredScope ? validateScopeInstances(st.scopeInstances ?? [], { final: true }) : [];
+    || (Boolean(st.description.trim()) && st.description !== jobsWording);
   const previousScopeText = structuredScope ? renderScopeInstances(st.scopeInstances ?? []) : '';
   const savedScopeNotes = !structuredScope || st.description === previousScopeText ? ''
     : previousScopeText && st.description.startsWith(`${previousScopeText}\n\n`)
       ? st.description.slice(previousScopeText.length + 2) : st.description;
-  const go = (next: number) => {
-    changeStep(next);
-    requestAnimationFrame(() => { heading.current?.focus(); heading.current?.scrollIntoView({ block: 'start' }); });
-  };
-  return <section className={addendumPaymentsStyles.flow} aria-label="Work workflow">
-    <nav className={`${addendumPaymentsStyles.steps} ${addendumPaymentsStyles.workSteps}`} aria-label="Work workflow steps">
-      {steps.map((name, index) => <button type="button" key={name} disabled={index > 0 && !hasWork} aria-current={step === index ? 'step' : undefined} onClick={() => go(index)}><span>{index + 1}</span>{name}</button>)}
-    </nav>
-    <div className={addendumPaymentsStyles.panel}>
-      <p className={addendumPaymentsStyles.eyebrow}>Work · {step + 1} of 2</p>
-      <h3 ref={heading} tabIndex={-1}>{step === 0 ? 'What work will you do?' : 'When do you expect to do the work?'}</h3>
-      {step === 0 && <>
-        {structuredScope ? <ScopeOfWorkBuilder value={st.scopeInstances ?? []} onChange={scopeInstances => set({
-          scopeInstances,
-          description: [renderScopeInstances(scopeInstances), savedScopeNotes].filter(Boolean).join('\n\n'),
-          scopeDescriptionEdited: false,
-          projects: [
-            ...st.projects.filter(project => !project.id.startsWith('sow-')),
-            ...scopeInstancesToProjects(scopeInstances, st.projects),
-          ],
-        })} /> : <>
-        <div className={addendumPaymentsStyles.actions}><OutlineButton onClick={()=>setManual(v=>!v)}>{manual ? 'Choose from job types' : 'Write my own description'}</OutlineButton></div>
-        {manual ? <Textarea label="Describe the work" value={st.description} rows={6} maxLength={MAX_JOB_SCOPE_LENGTH} onChange={e=>set({description:e.target.value,scopeDescriptionEdited:true})}/> : <AddendumMultiWorkPicker projects={st.projects} onChange={projects=>set({projects,...(!ownDescription?{description:structuredDescription(projects),scopeDescriptionEdited:false}:{})})}/>}
-        {!manual && <p>Use Auto fill or edit the selected jobs, then continue to dates. Your selections and prices stay saved when you switch jobs.</p>}
-        {hasWork && <details><summary>View work already added</summary><p style={{ whiteSpace: 'pre-wrap' }}>{st.description}</p>{st.projects.flatMap(p => p.items).map(item => <p key={item.id}>{item.name}</p>)}</details>}
-        </>}
-        {structuredScope && savedScopeNotes && <Textarea label="Additional saved scope wording" value={savedScopeNotes} rows={4} maxLength={MAX_JOB_SCOPE_LENGTH} onChange={event => set({ description: [previousScopeText, event.target.value].filter(Boolean).join('\n\n'), scopeDescriptionEdited: true })} />}
-        {scopeErrors.length > 0 && <p role="status">You can save this draft now. Complete the missing or invalid details before creating the final document.</p>}
-        {st.description.length > MAX_JOB_SCOPE_LENGTH && <p role="alert">The combined scope is {st.description.length.toLocaleString()} characters. Shorten it to 20,000 characters before saving; your current wording is preserved here.</p>}
+  return <div className={`${addendumPaymentsStyles.flow} scope-work`}>
+    {structuredScope ? <ScopeOfWorkBuilder value={st.scopeInstances ?? []} onChange={scopeInstances => set({
+      scopeInstances,
+      description: [renderScopeInstances(scopeInstances), savedScopeNotes].filter(Boolean).join('\n\n'),
+      scopeDescriptionEdited: false,
+      projects: [
+        ...st.projects.filter(project => !project.id.startsWith('sow-')),
+        ...scopeInstancesToProjects(scopeInstances, [...knownProjects.current.values()]),
+      ],
+    })} /> : <AddendumMultiWorkPicker projects={st.projects} onChange={projects=>set({projects,...(!ownDescription?{description:structuredDescription(projects),scopeDescriptionEdited:false}:{})})}/>}
+    <section className="scope-card">
+      <h3>{previousScopeText ? 'Anything to add?' : 'Wording for the customer'}</h3>
+      {structuredScope ? <Textarea
+        label={previousScopeText ? 'Additional wording · optional' : 'Describe the work'}
+        value={savedScopeNotes}
+        rows={4}
+        maxLength={MAX_JOB_SCOPE_LENGTH}
+        onChange={event => set({ description: [previousScopeText, event.target.value].filter(Boolean).join('\n\n'), scopeDescriptionEdited: true })}
+      /> : <>
+        <p className={scopeEditorStyles.hint}>{ownDescription
+          ? 'This is your own wording. Choosing jobs does not change it.'
+          : 'Written from the jobs above. Edit it to use your own wording.'}</p>
+        <Textarea
+          label="Scope wording"
+          value={st.description}
+          rows={6}
+          maxLength={MAX_JOB_SCOPE_LENGTH}
+          // Clearing the field hands the wording back to the jobs.
+          onChange={event => set({ description: event.target.value, scopeDescriptionEdited: Boolean(event.target.value.trim()) })}
+        />
+        {ownDescription && jobsWording && <OutlineButton onClick={() => setReplaceWording(true)}>Use wording from the jobs</OutlineButton>}
       </>}
-      {step === 1 && <>
-        <p>Add the expected start and finish dates if you know them. Leave them blank if they still need to be confirmed.</p>
-        <div className="pjw-two">
-          <DateInput
-            label="Expected start date · optional"
-            aria-label="Expected start date"
-            value={st.scheduledStart}
-            onChange={scheduledStart => set({ scheduledStart, scheduledStartEdited: true })}
-          />
-          <DateInput
-            label="Expected finish date · optional"
-            aria-label="Expected finish date"
-            value={st.scheduledEnd}
-            onChange={scheduledEnd => set({ scheduledEnd, scheduledEndEdited: true })}
-          />
-        </div>
-        {st.scheduledStart && st.scheduledEnd && st.scheduledEnd < st.scheduledStart && <p role="alert">The finish date is before the start date. Check the dates.</p>}
-        <p className={addendumPaymentsStyles.note}>The two dates are independent. You can change or clear either one at any time.</p>
-      </>}
-      <div className={addendumPaymentsStyles.actions}>
-        {step > 0 && <OutlineButton onClick={() => go(step - 1)}>Previous</OutlineButton>}
-        <PrimaryButton disabled={!hasWork} onClick={() => step === 0 ? go(1) : onContinue?.()}>{step === 0 ? 'Next: dates' : 'Continue to payments'} →</PrimaryButton>
+      {st.description.length > MAX_JOB_SCOPE_LENGTH && <p role="alert">The combined scope is {st.description.length.toLocaleString()} characters. Shorten it to 20,000 characters before saving; your current wording is preserved here.</p>}
+    </section>
+    <section className="scope-card">
+      <h3>When will the work happen?</h3>
+      <p className={scopeEditorStyles.hint}>Leave a date empty if it still needs to be confirmed.</p>
+      <div className="scope-dates">
+        <DateInput
+          label="Expected start date · optional"
+          aria-label="Expected start date"
+          value={st.scheduledStart}
+          onChange={scheduledStart => set({ scheduledStart, scheduledStartEdited: true })}
+        />
+        <DateInput
+          label="Expected finish date · optional"
+          aria-label="Expected finish date"
+          value={st.scheduledEnd}
+          onChange={scheduledEnd => set({ scheduledEnd, scheduledEndEdited: true })}
+        />
       </div>
-    </div>
-  </section>;
+      {st.scheduledStart && st.scheduledEnd && st.scheduledEnd < st.scheduledStart && <p role="alert">The finish date is before the start date. Check the dates.</p>}
+    </section>
+    <ConfirmDialog
+      open={replaceWording}
+      onClose={() => setReplaceWording(false)}
+      onConfirm={() => {
+        set({ description: jobsWording, scopeDescriptionEdited: false });
+        setReplaceWording(false);
+      }}
+      title="Replace your wording?"
+      message="Your own wording will be replaced by the wording of the selected jobs."
+      cancelLabel="Keep my wording"
+      confirmLabel="Replace wording"
+      tone="destructive"
+      trapFocus
+    />
+  </div>;
 }
 
 // SavedAssetPreview

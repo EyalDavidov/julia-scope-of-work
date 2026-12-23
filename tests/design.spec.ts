@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { continueTo, expectStep, fillScope, goToStep, openScope, savedScope, startFromTemplate, WORKSPACE } from "./helpers";
 
 test("the header always says which scope is open, for whom and in what state", async ({ page }) => {
@@ -138,4 +138,130 @@ test("the title comes first, then who the scope is for", async ({ page }) => {
   expect(question).toBeLessThan(search);
   await expect(page.getByLabel("Email")).toHaveAttribute("inputmode", "email");
   await expect(page.getByLabel("Phone")).toHaveAttribute("inputmode", "tel");
+});
+
+test.describe("Work & dates is one page", () => {
+  const MAPLE = "Maple Street repaint";
+  const jobTypes = (page: Page) => page.getByRole("group", { name: "Choose job types" });
+  const payload = async (page: Page, title: string) => (await savedScope(page, title))?.payload;
+
+  test("work, wording and dates are together, and only the footer continues", async ({ page }) => {
+    await openScope(page, MAPLE);
+    await goToStep(page, "Work & dates");
+    await expect(page.getByLabel("Expected start date")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Work workflow steps" })).toBeHidden();
+    await expect(page.getByRole("button", { name: /^Continue|^Next/ })).toHaveCount(1);
+  });
+
+  test("several jobs can be chosen without the page or the list moving", async ({ page }) => {
+    await openScope(page, MAPLE);
+    await goToStep(page, "Work & dates");
+    const flooring = jobTypes(page).getByRole("button", { name: "Flooring", exact: true });
+    const roofing = jobTypes(page).getByRole("button", { name: "Roofing", exact: true });
+    // Both buttons must be clear of the footer, so that only the app could move the page.
+    await roofing.evaluate((button) => button.scrollIntoView({ block: "center" }));
+    const before = { flooring: await flooring.boundingBox(), roofing: await roofing.boundingBox() };
+    await flooring.click();
+    await roofing.click();
+    await page.waitForTimeout(300);
+    const after = { flooring: await flooring.boundingBox(), roofing: await roofing.boundingBox() };
+    expect(after).toEqual(before);
+    await expect
+      .poll(() => payload(page, MAPLE))
+      .toMatchObject({ projects: [{ name: "Flooring" }, { name: "Roofing" }] });
+  });
+
+  test("details are filled job by job and saved with the right job", async ({ page }) => {
+    await openScope(page, MAPLE);
+    await goToStep(page, "Work & dates");
+    await jobTypes(page).getByRole("button", { name: "Flooring", exact: true }).click();
+    await jobTypes(page).getByRole("button", { name: "Roofing", exact: true }).click();
+    const details = page.getByRole("region", { name: "Job details" });
+    await page.getByLabel("Flooring description").fill("Lay oak planks");
+    await details.getByRole("button", { name: /Roofing/ }).click();
+    await expect(page.getByLabel("Flooring description")).toBeHidden();
+    await page.getByLabel("Roofing description").fill("Replace shingles");
+    await details.getByRole("button", { name: /Flooring/ }).click();
+    await expect(page.getByLabel("Flooring description")).toHaveValue("Lay oak planks");
+    await expect
+      .poll(() => payload(page, MAPLE))
+      .toMatchObject({ projects: [{ description: "Lay oak planks" }, { description: "Replace shingles" }] });
+  });
+
+  test("a job removed by mistake comes back with its details", async ({ page }) => {
+    await openScope(page, MAPLE);
+    await goToStep(page, "Work & dates");
+    const flooring = jobTypes(page).getByRole("button", { name: "Flooring", exact: true });
+    await flooring.click();
+    await page.getByLabel("Flooring description").fill("Lay oak planks");
+    await flooring.click();
+    await expect(page.getByLabel("Flooring description")).toBeHidden();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByLabel("Flooring description")).toHaveValue("Lay oak planks");
+  });
+
+  test("own wording is replaced by the jobs' wording only after a confirmation", async ({ page }) => {
+    await openScope(page, MAPLE);
+    await goToStep(page, "Work & dates");
+    const wording = page.getByLabel("Scope wording");
+    await expect(wording).toHaveValue(/apply two finish coats/);
+    await jobTypes(page).getByRole("button", { name: "Flooring", exact: true }).click();
+    await page.getByLabel("Flooring description").fill("Lay oak planks");
+    await expect(wording).toHaveValue(/apply two finish coats/);
+    await page.getByRole("button", { name: "Use wording from the jobs" }).click();
+    const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+    await confirm.getByRole("button", { name: "Replace wording" }).click();
+    await expect(wording).toHaveValue("1. Flooring\nLay oak planks\n");
+    await page.getByLabel("Flooring description").fill("Lay walnut planks");
+    await expect(wording).toHaveValue(/Lay walnut planks/);
+  });
+
+  test("a scope from a template takes more jobs in one press each", async ({ page }) => {
+    await startFromTemplate(page, "Interior painting");
+    await page.getByLabel("Scope of Work title").fill("Two jobs");
+    await page.getByLabel("First name").fill("Robin");
+    await continueTo(page, "Work & dates");
+    await page.getByLabel("Work area").fill("Hallway");
+    await page.getByRole("button", { name: "Add Floor installation" }).click();
+    await expect(page.getByLabel("Work area")).toHaveValue("Hallway");
+    const details = page.getByRole("region", { name: "Job details" });
+    await details.getByRole("button", { name: /Floor installation/ }).click();
+    await page.getByRole("button", { name: "Move up" }).click();
+    await expect
+      .poll(async () => ((await payload(page, "Two jobs"))?.scopeInstances as { sourceTemplateName: string }[])?.map((job) => job.sourceTemplateName))
+      .toEqual(["Floor installation", "Interior painting"]);
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    const undo = page.getByRole("button", { name: "Undo" });
+    await expect(undo).toBeInViewport({ ratio: 1 });
+    await undo.click();
+    await expect(details.getByRole("button", { name: /Floor installation/ })).toBeVisible();
+  });
+
+  test("undoing a removal also brings back the price", async ({ page }) => {
+    await fillScope(page, { ...SCOPE, title: "Priced job" });
+    await goToStep(page, "Work & dates");
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await continueTo(page, "Payments");
+    await expect(page.getByLabel("Price for Interior painting")).toHaveValue("1800");
+  });
+
+  test("a blank scope can be written freely and becomes a document", async ({ page }) => {
+    await page.goto(WORKSPACE);
+    await page.getByRole("button", { name: "New scope of work" }).click();
+    await expectStep(page, "Customer");
+    await page.getByLabel("Scope of Work title").fill("Free text");
+    await page.getByLabel("First name").fill("Robin");
+    await page.getByLabel("Email").fill("robin@example.test");
+    await continueTo(page, "Work & dates");
+    await page.getByLabel("Describe the work").fill("Repair the garden gate and repaint it.");
+    await expect.poll(() => payload(page, "Free text")).toMatchObject({ description: "Repair the garden gate and repaint it." });
+    await page.reload();
+    await expectStep(page, "Customer");
+    await goToStep(page, "Work & dates");
+    await expect(page.getByLabel("Describe the work")).toHaveValue("Repair the garden gate and repaint it.");
+    await goToStep(page, "Review");
+    await page.getByRole("button", { name: "Create scope of work" }).click();
+    await expect(page.getByRole("button", { name: "Send to customer" })).toBeVisible();
+  });
 });

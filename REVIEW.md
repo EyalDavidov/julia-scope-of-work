@@ -7,6 +7,10 @@
 
 - **One "Save & close" replaces "Save draft" and "Close".** Autosave already stores drafts. If the save fails, the scope stays open and offers Retry.
 
+- **Work & dates is one page.** Jobs, details, wording and dates are together, without inner steps. All jobs are chosen first and their details come below.
+- **"Replace scope" was removed.** Removing a job and adding another does the same, and a removed job can be restored with Undo.
+- **A blank scope can be written freely.** Before, a scope with no template had no text field. This was a gap in the flow, not a regression.
+
 ## Fixed bugs
 
 ### B1. Opening a saved scope changes it
@@ -146,6 +150,20 @@
 - **Impact:** the manager loses their place and cannot see what was chosen.
 - **Root cause:** this option alone called the navigation function.
 - **Fix:** it only sets the choice.
+
+### B15. Choosing a job moves the page and the list
+
+- **Found by:** the author, by hand. Confirmed by Claude in an automated browser.
+- **Steps:** open "Maple Street repaint", Work & dates, and choose Flooring, then Roofing.
+- **Expected:** several jobs can be chosen one after the other.
+- **Observed:** each choice opened the job's form and scrolled to it. The chosen job also moved to the top of the list, so the others changed place.
+- **Impact:** choosing several jobs means scrolling back each time, and it is easy to press the wrong one.
+- **Root cause:** choosing a job also opened and scrolled to its details, and the list was sorted by selection.
+- **Failing test:** `tests/design.spec.ts`, "Work & dates is one page". Its first seven tests failed before the change. An eighth covers a fault found in review: Undo restored a job without its price.
+- **Fix:** choosing only chooses, and the list order is fixed. Details open from a separate list below.
+- **Rerun:** the full suite passed at 1440x900 and 390x844, 76 of 76. Type check passed. `npm run build` was not run.
+- **Data check:** the same edits were made before and after the change, on an older draft and on a template scope. The saved values were identical at both sizes.
+- **Checked by:** Claude, in an automated browser, plus a review of the diff. Retest by hand by the author: not done yet.
 
 ## Open issues
 
