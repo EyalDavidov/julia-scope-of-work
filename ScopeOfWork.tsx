@@ -751,6 +751,42 @@ const emptyData: PreJobDataValue = {
   docTitleById: () => undefined,
   creditApp: { allowed: false },
 };
+/**
+ * The scope as the PDF renderer needs it. Only the document uses this copy, the saved scope never changes.
+ * The renderer turns line breaks into spaces and does not know the job site, but it draws every work item
+ * on its own line. So each line of the work section, with the job site first, is passed as an item.
+ */
+function documentPayload(payload: AddendumPayload): AddendumPayload {
+  const site = payload.workAddressSame === false
+    ? [payload.workAddress, payload.workCity, payload.workState, payload.workZipCode].filter(Boolean).join(", ")
+    : "";
+  const lines = [
+    site && `Job site: ${site}`,
+    payload.workDisplay !== "items" && payload.description,
+    ...(payload.workDisplay !== "description" ? payload.projects ?? [] : []).flatMap((project) => [
+      project.name,
+      ...project.items.map((item) => [item.name, item.description].filter(Boolean).join(" — ")),
+    ]),
+  ].flatMap((text) => (text || "").split(/\r?\n/)).filter((line) => line.trim());
+  // The items below have no prices, so the total is worked out first and passed as one amount.
+  const total = addendumTotal(payload);
+  return {
+    ...payload,
+    workDisplay: "items",
+    pricingMode: "single",
+    overrideValue: total == null ? "" : String(total),
+    projects: [{
+      id: "document",
+      name: "",
+      items: lines.map((name, index) => ({ id: `line-${index}`, name, price: null })),
+      pullSubJobs: false,
+      subJobItemIds: [],
+    }],
+  };
+}
+const documentPdf = ({ id, title, payload }: { id?: string; title?: string; payload: AddendumPayload }) =>
+  addendumsApi.draftPreview({ id, title, payload: documentPayload(payload) });
+
   function AddendumWizard({
   initial,
   customerPrefill,
@@ -839,10 +875,17 @@ const emptyData: PreJobDataValue = {
     setTab(next);
     setFurthestStep((current) => Math.max(current, next));
   };
+  const focusEmail = useRef(false);
   useEffect(() => {
     stepHeading.current?.focus({ preventScroll: true });
     flowTop.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    if (focusEmail.current) flowTop.current?.querySelector<HTMLInputElement>('input[type="email"]')?.focus();
+    focusEmail.current = false;
   }, [tab]);
+  const currency = useStudioCurrency();
+  const money = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency }).format(value);
+  const total = addendumTotal(st);
+  const missingEmail = !st.email?.trim();
   const baseline = useRef(
     JSON.stringify({
       state: freshAddendumState(
@@ -988,8 +1031,7 @@ const emptyData: PreJobDataValue = {
     setReviewBusy(true);
     setReviewError("");
     const timer = window.setTimeout(() => {
-    void addendumsApi
-      .draftPreview(JSON.parse(reviewRequest))
+    void documentPdf(JSON.parse(reviewRequest))
       .then((blob) => {
         if (!active) return;
         setReviewPreview(URL.createObjectURL(blob));
@@ -1182,8 +1224,8 @@ const emptyData: PreJobDataValue = {
       };
       setRecord(ready);
       onSaved(ready);
-      setNotice("Scope of Work created. Ready to send when you are.");
-      setPreview(URL.createObjectURL(await addendumsApi.pdf(ready.id)));
+      setNotice(ready.payload.email?.trim() ? "Scope of Work created. Ready to send when you are." : "Scope of Work created.");
+      setPreview(URL.createObjectURL(await documentPdf(ready)));
     });
   // Reasons the manager must act on. Autosave and preview work only delay the request.
   const createBlocked =
@@ -1495,9 +1537,11 @@ const emptyData: PreJobDataValue = {
                     },
                     {
                       label: "Payment",
-                      value:
-                        paymentMethodLabel(st.payment),
-                      detail: "Proposed terms only. No payment is collected.",
+                      value: total == null ? "Price not decided" : money(total),
+                      detail: [
+                        `Payment method: ${paymentMethodLabel(st.payment)}`,
+                        st.takeDownPayment && `Deposit: ${st.downPaymentAmount ? money(Number(st.downPaymentAmount)) : "Not decided"}`,
+                      ].filter(Boolean).join(" · "),
                       step: 2,
                     },
                   ].map((item) => (
@@ -1520,7 +1564,7 @@ const emptyData: PreJobDataValue = {
                 <div className="addendum-review-recipient">
                   <span>Delivery recipient</span>
                   <strong>{prepared.current?.recipient || st.email || "No email added"}</strong>
-                  <p>{preview ? "Your PDF is created. Send it when you’re ready." : "Create the PDF first. You can send it when you’re ready."}</p>
+                  <p>{missingEmail ? "You can create the PDF without an email, but not send it." : preview ? "Your PDF is created. Send it when you’re ready." : "Create the PDF first. You can send it when you’re ready."}</p>
                   <OutlineButton onClick={() => moveToStep(0)}>Edit customer</OutlineButton>
                 </div>
                 <OutlineButton onClick={() => moveToStep(3)}>Edit document options</OutlineButton>
@@ -1535,7 +1579,7 @@ const emptyData: PreJobDataValue = {
               void run(async () => {
                 if (!record || dirty() || deliveryUncertain) return;
                 setPreview(
-                  URL.createObjectURL(await addendumsApi.pdf(record.id)),
+                  URL.createObjectURL(await documentPdf(record)),
                 );
                 if (sent || !canManage) return;
                 // This is the exact saved revision, so it can be sent until the next edit.
@@ -1592,10 +1636,11 @@ const emptyData: PreJobDataValue = {
           </div>
         )}
         <footer className="addendum-flow-footer">
-          {tab === 4 && preview && (
+          {canManage && !sent && tab === 4 && (missingEmail || preview) && (
             <span className="addendum-send-recipient">
-              Send to{" "}
-              {prepared.current?.recipient || st.email || "your customer"}
+              {missingEmail
+                ? "Add a customer email to send this scope."
+                : `Send to ${prepared.current?.recipient || st.email}`}
             </span>
           )}
           <div className="addendum-flow-actions">
@@ -1634,7 +1679,18 @@ const emptyData: PreJobDataValue = {
                         : "Create scope of work"}
                   </PrimaryButton>
                 )}
-                {preview && prepared.current && (
+                {preview && prepared.current && missingEmail && (
+                  <PrimaryButton
+                    disabled={busy || conflicted || deliveryUncertain}
+                    onClick={() => {
+                      focusEmail.current = true;
+                      moveToStep(0);
+                    }}
+                  >
+                    Add customer email
+                  </PrimaryButton>
+                )}
+                {preview && prepared.current && !missingEmail && (
                   <>
                     <PrimaryButton
                       disabled={

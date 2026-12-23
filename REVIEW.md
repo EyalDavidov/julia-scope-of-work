@@ -218,6 +218,37 @@
 - **Tests:** both editors, at both sizes. They failed before the fix, because the buttons did not exist, and pass now. The original behaviour was reproduced separately in an automated browser.
 - **Checked by:** reported by the author. Claude reproduced and retested it in an automated browser. Retest by hand by the author: not done yet.
 
+### B19. Line breaks disappear in the client PDF
+
+- **Steps:** write a description of several lines in Work & dates, then open Document.
+- **Expected:** each line starts on its own line.
+- **Observed:** all lines run together as one paragraph.
+- **Impact:** a job's work area and its included changes are hard to tell apart, and this text is what the customer approves.
+- **Root cause:** `renderPdf` in `julia-exercise-kit/demo/pdf.js` replaces every character the font does not know with a space before it splits the text into lines. The line break is one of those characters.
+- **Fix:** the bundled dependency is unchanged. `documentPayload` makes a copy of the scope for the document only, with each line as its own work item, because the renderer draws every item on its own line. The preview, the created PDF and the sent PDF all use it. The saved scope keeps the original text.
+- **Trade-off:** a workaround on our side, not a repair of the renderer. A PDF made elsewhere from the saved scope, such as by a real server, would still need the renderer fixed. The alternative is patching the dependency, which a new version could silently undo.
+- **Still open:** line breaks inside the signing statement and the footer text, which the renderer draws on their own.
+
+### B20. The job site address is missing from the client PDF
+
+- **Steps:** in Customer, turn off "Job site is the customer's address", enter 9 Harbor Road, Boston, then open Document.
+- **Expected:** the PDF shows the job site address.
+- **Observed:** it shows only the customer's address.
+- **Impact:** the customer may approve a document that does not say where the work takes place.
+- **Root cause:** `renderPdf` never reads the `workAddress` fields.
+- **Fix:** `documentPayload` puts "Job site: …" first in the work section, only when the site differs.
+
+### B21. Review does not show the price or why sending is blocked
+
+- **Steps:** open a scope with a price and no customer email, go to Review and create the PDF.
+- **Expected:** the price is part of the summary, and the page says what is missing.
+- **Observed:** no price or deposit in the summary. After creating the PDF, "Send to customer" was disabled without a reason, next to "Send to your customer" and "Ready to send when you are".
+- **Impact:** the manager cannot check the amount next to the PDF, and gets stuck one step before sending.
+- **Fix:** the summary shows the total price, payment method and deposit. Without an email, the bottom bar says so from the start, and after creating the PDF its button leads to the email field.
+- **Decision:** creating a PDF without an email is still allowed, for printing or sharing by hand. Blocking it would be simpler, but takes that away.
+
+B19 to B21 have tests at 1440x900 and 390x844 that failed before the fixes and pass now. The PDF tests read the text of the PDF itself. **Checked by:** Claude, in an automated browser. Retest by hand by the author: not done yet.
+
 ## Open issues
 
 ### Refreshing in the instant a new scope is first saved opens an empty form
@@ -227,31 +258,12 @@
 - **Impact:** confusing, but nothing is lost. The draft is in the list.
 - **Next step:** create the id before the first save, so the address is right from the start.
 
-### Line breaks disappear in the client PDF
-
-- **Status:** open, reproduced in the live preview.
-- **Steps:** write a description of several lines in Work & dates, then open Document.
-- **Expected:** each line starts on its own line.
-- **Observed:** all lines run together as one paragraph.
-- **Impact:** a job's work area and its included changes are hard to tell apart, and this text is what the customer approves.
-- **Root cause:** `renderPdf` in `julia-exercise-kit/demo/pdf.js` replaces every character the font does not know with a space before it splits the text into lines. The line break is one of those characters.
-- **Why it is deferred:** the cause is in the bundled dependency, like the payment terms and job site address issues.
-
 ### Payment terms are raw values in the client PDF
 
 - **Status:** open, found by reading the code.
 - **Observed in code:** `renderPdf` in `julia-exercise-kit/demo/pdf.js` prints the stored method (`cash`, `loan`, `split`) and the deposit without a currency.
 - **Impact:** the customer reads "split" instead of a clear payment term.
-- **Why it is deferred:** the cause is in the bundled dependency, like the job site address below.
-
-### Job site address is missing from the client PDF
-
-- **Status:** open, found by reading the code, not yet reproduced. Revisit after all bug fixes are done and all tests pass.
-- **Steps:** in Customer, turn off "Job site is the customer's address", enter a different job site address, then open the PDF preview.
-- **Expected:** the PDF shows the job site address.
-- **Observed in code:** `renderPdf` in `julia-exercise-kit/demo/pdf.js` prints only the customer address and never reads the `workAddress` fields.
-- **Impact:** the client may approve a document that does not say where the work takes place.
-- **Why it is deferred:** the cause is in the bundled dependency, while the brief directs edits to `ScopeOfWork.tsx` and `styles.css`.
+- **Why it is deferred:** the cause is in the bundled dependency. `documentPayload` in `ScopeOfWork.tsx` could rename the method before drawing, as it does for the work lines.
 
 ## Deferred decisions and improvement ideas
 

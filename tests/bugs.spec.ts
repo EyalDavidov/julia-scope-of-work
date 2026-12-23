@@ -6,6 +6,7 @@ import {
   goToStep,
   openOlderDraft,
   openScope,
+  pdfLines,
   savedScope,
   startFromTemplate,
   WORKSPACE,
@@ -403,5 +404,89 @@ test.describe("B18: saved work can be added and is visibly added", () => {
     await expect(saved).toHaveAttribute("aria-pressed", "false");
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(saved).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+test.describe("The customer's PDF", () => {
+  const wording = "Prepare the hallway walls.\nApply two finish coats.\n\n• Protect the floors";
+
+  test("B19: keeps each line of the wording on its own line", async ({ page }) => {
+    await openScope(page, "Maple Street repaint");
+    await goToStep(page, "Work & dates");
+    await page.getByLabel("Describe the work").fill(wording);
+    await continueTo(page, "Payments");
+    await continueTo(page, "Document");
+    const expected = expect.arrayContaining(["Prepare the hallway walls.", "Apply two finish coats.", "• Protect the floors", "$1,800.00"]);
+    await expect.poll(() => pdfLines(page)).toEqual(expected);
+    await continueTo(page, "Review");
+    await page.getByRole("button", { name: "Create scope of work" }).click();
+    await expect(page.getByText("Ready to send when you are")).toBeVisible();
+    await expect.poll(() => pdfLines(page)).toEqual(expected);
+    // The saved scope keeps the wording as it was written.
+    expect((await savedScope(page, "Maple Street repaint"))?.payload).toMatchObject({ description: wording, overrideValue: "1800" });
+    await page.getByRole("button", { name: "Send to customer" }).click();
+    await expect(page.getByText("This scope of work was sent.")).toBeVisible();
+    await page.getByRole("button", { name: "View saved PDF" }).click();
+    await expect.poll(() => pdfLines(page)).toEqual(expected);
+  });
+
+  test("B20: shows the job site when it is not the customer's address", async ({ page }) => {
+    await openScope(page, "Maple Street repaint");
+    await expect(page.getByLabel("First name")).toBeVisible();
+    await page.getByRole("switch", { name: "Job site is the customer's address" }).click();
+    await page.getByLabel("Job site address").fill("9 Harbor Road");
+    await page.getByLabel("City").last().fill("Boston");
+    await goToStep(page, "Document");
+    await expect.poll(() => pdfLines(page)).toContain("Job site: 9 Harbor Road, Boston");
+    await goToStep(page, "Customer");
+    await page.getByRole("switch", { name: "Job site is the customer's address" }).click();
+    await goToStep(page, "Document");
+    await expect.poll(async () => (await pdfLines(page)).join("\n")).not.toContain("Job site");
+  });
+
+  test("keeps job prices, items and the choice of what to show", async ({ page }) => {
+    await startFromTemplate(page, "Interior painting");
+    await page.getByLabel("First name").fill("Robin");
+    await continueTo(page, "Work & dates");
+    await page.getByLabel("Work area").fill("Hallway");
+    await page.getByRole("button", { name: "Add Floor installation" }).click();
+    await continueTo(page, "Payments");
+    await page.getByLabel("Price for Interior painting").fill("1200.50");
+    await page.getByLabel("Price for Floor installation").fill("800");
+    await continueTo(page, "Document");
+    await expect.poll(() => pdfLines(page)).toEqual(expect.arrayContaining(["Interior painting", "Floor installation", "$2,000.50"]));
+  });
+});
+
+test.describe("B21: Review shows what is agreed and what blocks sending", () => {
+  test("the total price and the deposit", async ({ page }) => {
+    await openScope(page, "Maple Street repaint");
+    await goToStep(page, "Payments");
+    await page.getByRole("tab", { name: "Add a deposit" }).click();
+    await page.getByLabel("Deposit amount").fill("500");
+    await goToStep(page, "Review");
+    const summary = page.getByRole("complementary", { name: "Scope of Work summary" });
+    await expect(summary.getByText("$1,800.00")).toBeVisible();
+    await expect(summary.getByText(/Deposit: \$500\.00/)).toBeVisible();
+  });
+
+  test("a missing email is explained and can be fixed from there", async ({ page }) => {
+    await openScope(page, "Maple Street repaint");
+    await page.getByLabel("Email").fill("");
+    await goToStep(page, "Review");
+    const reason = page.getByText("Add a customer email to send this scope.");
+    await expect(reason).toBeInViewport();
+    await page.getByRole("button", { name: "Create scope of work" }).click();
+    await expect(page.getByText("Scope of Work created.")).toBeVisible();
+    await expect(page.getByText("Ready to send when you are")).toBeHidden();
+    await expect(reason).toBeInViewport();
+    await page.getByRole("button", { name: "Add customer email" }).click();
+    await expect(page.getByLabel("Email")).toBeFocused();
+    await page.getByLabel("Email").fill("avery@example.test");
+    await goToStep(page, "Review");
+    await expect(reason).toBeHidden();
+    await page.getByRole("button", { name: "Create scope of work" }).click();
+    await page.getByRole("button", { name: "Send to customer" }).click();
+    await expect(page.getByText("Scope of Work sent to avery@example.test.")).toBeVisible();
   });
 });

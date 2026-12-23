@@ -160,3 +160,18 @@ export function lowContrastText(page: Page) {
     return [...found];
   });
 }
+
+/** The text lines of the PDF on screen, as the customer reads them. */
+export async function pdfLines(page: Page) {
+  const bytes = await page
+    .locator("a.addendum-pdf-open")
+    .evaluate(async (link: HTMLAnchorElement) => [...new Uint8Array(await (await fetch(link.href)).arrayBuffer())]);
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const document = await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise;
+  const lines: string[] = [];
+  for (let number = 1; number <= document.numPages; number++) {
+    const { items } = await (await document.getPage(number)).getTextContent();
+    for (const item of items) if ("str" in item && item.str.trim()) lines.push(item.str);
+  }
+  return lines;
+}
