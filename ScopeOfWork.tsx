@@ -490,24 +490,7 @@ function Workspace({
                           </MenuItem>
                         </Menu>
                       )}
-                    <StatusPill
-                      tone={
-                        row.status.toLowerCase() === "sent"
-                          ? "green"
-                          : row.status.toLowerCase() === "failed"
-                            ? "red"
-                            : row.status.toLowerCase() === "ready"
-                              ? "accent"
-                              : "grey"
-                      }
-                    >
-                      {{
-                        draft: "Draft",
-                        ready: "Ready to send",
-                        sent: "Sent",
-                        failed: "Delivery needs attention",
-                      }[row.status.toLowerCase()] ?? row.status}
-                    </StatusPill>
+                    <ScopeStatus status={row.status} />
                   </div>
                 </li>
               ))}
@@ -539,6 +522,16 @@ function relativeUpdated(value: string) {
 }
 
 // Five-step Scope of Work wizard
+function ScopeStatus({ status }: { status: string }) {
+  const known = {
+    draft: { label: "Draft", tone: "grey" },
+    ready: { label: "Ready to send", tone: "accent" },
+    sent: { label: "Sent", tone: "green" },
+    failed: { label: "Delivery needs attention", tone: "red" },
+  } as const;
+  const { label, tone } = known[status.toLowerCase() as keyof typeof known] ?? { label: status, tone: "grey" };
+  return <StatusPill tone={tone}>{label}</StatusPill>;
+}
 const AddendumWizardSteps = [
   {
     name: "Customer",
@@ -989,8 +982,13 @@ const emptyData: PreJobDataValue = {
         className="pjw addendum-wizard"
       >
         <header className="addendum-wizard-header">
-          <div>
-            <h1>{initial ? "Scope of Work" : "Create scope of work"}</h1>
+          <div className="scope-identity">
+            <h1>{title.trim() || (record ? "Untitled scope of work" : "New scope of work")}</h1>
+            <div className="scope-identity-meta">
+              <ScopeStatus status={record?.status ?? "draft"} />
+              <span className="scope-identity-customer">
+                {[st.firstName, st.lastName].filter(Boolean).join(" ") || "No customer yet"}
+              </span>
             {canManage && !sent && (
               <p role="status" className="addendum-save-status">
                 {autoSaving
@@ -1004,6 +1002,7 @@ const emptyData: PreJobDataValue = {
                         : "Draft saves automatically when you add details"}
               </p>
             )}
+            </div>
           </div>
           <OutlineButton onClick={close} disabled={busy || autoSaving}>
             Close
@@ -1021,6 +1020,9 @@ const emptyData: PreJobDataValue = {
         {canManage && !sent && (
           <>
             <nav aria-label="Scope of Work steps" className="addendum-stepper">
+              <p className="scope-step-count" aria-hidden="true">
+                Step {tab + 1} of {AddendumWizardSteps.length} · <strong>{AddendumWizardSteps[tab].name}</strong>
+              </p>
               <ol>
                 {AddendumWizardSteps.map((step, index) => (
                   <li key={step.name} data-complete={index < unlockedStep}>
@@ -1034,7 +1036,7 @@ const emptyData: PreJobDataValue = {
                       <span className="addendum-step-number" aria-hidden="true">
                         {index < unlockedStep ? "✓" : index + 1}
                       </span>
-                      <span>{step.name}</span>
+                      <span className="scope-step-name">{step.name}</span>
                     </button>
                   </li>
                 ))}
@@ -1050,7 +1052,7 @@ const emptyData: PreJobDataValue = {
         )}
         {(!canManage || sent) && (
           <div className="pjw-card">
-            <h2>{title || "Scope of Work details"}</h2>
+            <h2>Scope of Work details</h2>
             <p>
               {[st.firstName, st.lastName].filter(Boolean).join(" ") ||
                 "Customer not specified"}{" "}

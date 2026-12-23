@@ -1,1 +1,111 @@
-/* Add your Scope of Work styles here. */
+/*
+ * Scope of Work styles.
+ * The kit's CSS loads after this file, so selectors start with
+ * .studio.addendums-studio to win on specificity instead of !important.
+ */
+
+/* ---------- Base: color, text size, touch size ---------- */
+
+/* The kit's blue has a 3.6:1 contrast with white. This one passes 4.5:1, as text and as a button. */
+.studio.studio:not([data-studio-theme="dark"]) {
+  --studio-accent: #0066d6;
+  --studio-accent-text: #0066d6;
+  --studio-accent-soft: rgba(0, 102, 214, 0.1);
+}
+
+.studio.addendums-studio .addendum-wizard :is(
+  .addendum-save-status,
+  .addendum-step-number,
+  .addendum-document-status,
+  .addendum-eyebrow,
+  .addendum-customer-aside-note,
+  .addendum-send-recipient,
+  .addendum-pdf-open,
+  .studio-field-label,
+  .studio-pill,
+  .pjw-linked,
+  dt,
+  small
+) { font-size: 13px; }
+
+.studio.addendums-studio .addendum-wizard :is(
+  .addendum-step-intro,
+  .addendum-customer-aside,
+  .addendum-review-aside,
+  .addendum-live-preview,
+  .addendum-document-section
+) p { font-size: 14px; line-height: 1.55; }
+
+.studio.addendums-studio .addendum-wizard .addendum-pdf-viewer span { font-size: 13px; }
+.studio.addendums-studio .addendum-wizard .addendum-live-preview h3 { font-size: 15px; }
+.studio.addendums-studio .addendum-wizard .addendum-document-tabs button { min-height: 44px; font-size: 13px; }
+.studio.addendums-studio .addendum-wizard :is(.addendum-appearance-colors, .addendum-appearance-choices) label { font-size: 13px; }
+
+.studio.addendums-studio .addendum-wizard :is(.addendum-review-summary, .addendum-review-recipient) > div > div > span,
+.studio.addendums-studio .addendum-wizard .addendum-review-summary > div > div > span,
+.studio.addendums-studio .addendum-wizard .addendum-review-recipient > span { font-size: 13px; }
+.studio.addendums-studio .addendum-wizard :is(.addendum-review-summary, .addendum-review-recipient) strong { font-size: 14px; }
+.studio.addendums-studio .addendum-wizard .addendum-review-aside button { min-height: 44px; font-size: 14px; }
+
+.studio.addendums-studio .addendum-wizard :is(.addendum-flow-footer, .addendum-wizard-header) button { min-height: 44px; }
+.studio.addendums-studio .addendum-wizard .addendum-pdf-open { display: inline-flex; align-items: center; min-height: 44px; }
+
+.studio.addendums-studio .studio-pill.studio-pill-grey { color: var(--studio-text-soft); }
+
+/* ---------- Header: which scope, for whom, in what state ---------- */
+
+.studio.addendums-studio .addendum-wizard .addendum-wizard-header { align-items: flex-start; padding-bottom: 18px; }
+.scope-identity { min-width: 0; }
+.studio.addendums-studio .addendum-wizard .addendum-wizard-header h1 {
+  margin: 0 0 8px;
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.scope-identity-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 14px; }
+.scope-identity-customer { font-weight: 600; overflow-wrap: anywhere; }
+
+/* ---------- Steps ---------- */
+
+.studio.addendums-studio .addendum-wizard .addendum-stepper ol { padding: 14px 0; }
+.studio.addendums-studio .addendum-wizard .addendum-stepper button { min-height: 44px; font-size: 14px; }
+.studio.addendums-studio .addendum-wizard .addendum-stepper button:disabled { opacity: 1; }
+.studio.addendums-studio .addendum-wizard .addendum-stepper button:not(:disabled):not([aria-current]) { color: var(--studio-text); }
+.studio.addendums-studio .addendum-wizard .addendum-stepper button:not(:disabled):hover .scope-step-name { text-decoration: underline; text-underline-offset: 4px; }
+.scope-step-count { display: none; }
+
+@media (max-width: 700px) {
+  /* Below 16px, iOS zooms the page when a field gets focus. */
+  .studio.addendums-studio .addendum-wizard :is(input, textarea, select) { font-size: 16px; }
+
+  .studio.addendums-studio .addendum-wizard .addendum-wizard-header { padding-bottom: 12px; }
+  .studio.addendums-studio .addendum-wizard .addendum-wizard-header h1 {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 20px;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  /* The current step is written once in full; the numbers stay as touch targets for every step. */
+  .studio.addendums-studio .addendum-wizard .scope-step-count {
+    display: block;
+    margin: 12px 0 0;
+    font-size: 14px;
+    color: var(--studio-text-soft);
+  }
+  .scope-step-count strong { color: var(--studio-text); }
+  .scope-step-name { display: none; }
+  .studio.addendums-studio .addendum-wizard .addendum-stepper ol { gap: 4px; padding: 2px 0 8px; }
+  .studio.addendums-studio .addendum-wizard .addendum-stepper li { gap: 4px; }
+  .studio.addendums-studio .addendum-wizard .addendum-stepper li:not(:last-child)::after { margin: 0; }
+  .studio.addendums-studio .addendum-wizard .addendum-stepper button { justify-content: center; min-width: 44px; min-height: 44px; }
+  .studio.addendums-studio .addendum-wizard .addendum-step-number { flex-basis: 30px; width: 30px; height: 30px; }
+
+  .studio.addendums-studio .addendum-wizard .addendum-step-intro { margin: 4px 0 16px; }
+  .studio.addendums-studio .addendum-wizard .addendum-step-intro h2 { margin-bottom: 6px; font-size: 21px; }
+  .studio.addendums-studio .addendum-wizard .addendum-flow-actions { flex: 1; }
+  .studio.addendums-studio .addendum-wizard .addendum-flow-actions .studio-primary-btn { flex: 1; justify-content: center; max-width: 200px; text-align: center; }
+  .studio.addendums-studio .addendum-wizard .addendum-mobile-preview-link { margin-bottom: 12px; }
+}
