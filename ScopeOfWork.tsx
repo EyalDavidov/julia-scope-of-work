@@ -6354,6 +6354,178 @@ function ScopeVariableForm({
   );
 }
 
+// WorkTypeJob
+const WORK_TYPE_SOURCE = "work-type-";
+const MAX_JOBS = 50;
+type ScopeJobItem = ScopeTemplateDefinition["sections"][number]["items"][number];
+/**
+ * A job that does not come from a Project Template. It is stored in the same format as one,
+ * so wording, prices, validation and the PDF have a single source.
+ */
+function createJob(source: string, name: string, text = ""): ScopeInstance {
+  return {
+    id: scopeId(),
+    sourceTemplateId: source,
+    sourceTemplateName: name,
+    createdAt: new Date().toISOString(),
+    definition: {
+      schemaVersion: 1,
+      variables: [{ key: "area", label: "Work area", type: "text", required: true }],
+      sections: [{
+        id: "work",
+        title: name,
+        content: [
+          { kind: "text", text: "Work area: " },
+          { kind: "variable", key: "area" },
+          ...(text.trim() ? [{ kind: "text" as const, text: `\n${text.trim()}` }] : []),
+        ],
+        items: [],
+      }],
+    },
+    values: { area: null },
+  };
+}
+const jobWorkType = (instance: ScopeInstance) =>
+  SCOPE_WORK_TYPES.find((type) => instance.sourceTemplateId === `${WORK_TYPE_SOURCE}${type.id}`);
+const itemText = (item: ScopeJobItem) => item.content.map((part) => (part.kind === "text" ? part.text : "")).join("");
+const withText = (item: ScopeJobItem, text: string): ScopeJobItem => ({ ...item, content: text ? [{ kind: "text", text }] : [] });
+const UNDECIDED = "To be confirmed";
+
+/** The changes included in a job that was chosen from the work types. */
+function WorkTypeJob({ instance, type, onChange }: {
+  instance: ScopeInstance;
+  type: (typeof SCOPE_WORK_TYPES)[number];
+  onChange: (definition: ScopeTemplateDefinition) => void;
+}) {
+  const library = useAddendumLibrary();
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
+  const section = instance.definition.sections[0];
+  const company = library.data?.defaults.workDefaults?.[type.id];
+  const standard = company ?? MANUAL_WORK_STANDARDS[type.id];
+  const setSection = (patch: Partial<typeof section>) =>
+    onChange({ ...instance.definition, sections: [{ ...section, ...patch }] });
+  // The document follows the order of the list, whatever order the changes were chosen in.
+  const setItems = (items: ScopeJobItem[], patch: Partial<typeof section> = {}) => setSection({
+    ...patch,
+    items: [
+      ...type.groups.flatMap((group) => items.filter((item) => item.id === group.id)),
+      ...items.filter((item) => !type.groups.some((group) => group.id === item.id)),
+    ],
+  });
+  const patchItem = (id: string, change: (item: ScopeJobItem) => ScopeJobItem) =>
+    setSection({ items: section.items.map((item) => (item.id === id ? change(item) : item)) });
+  const autoFill = () => {
+    if (!standard) return;
+    const items = [...section.items];
+    standard.items.forEach((entry, index) => {
+      const id = entry.scopeGroupId ?? `standard-${index}`;
+      const found = items.findIndex((item) => item.id === id);
+      const filled = withText({ id, name: type.groups.find((group) => group.id === id)?.label ?? entry.name, content: [] }, entry.description);
+      if (found < 0) items.push(filled);
+      else if (["", UNDECIDED].includes(itemText(items[found]).trim())) items[found] = filled;
+    });
+    // The first two parts are the work area.
+    const content = standard.description.trim() && section.content.length <= 2
+      ? [...section.content, { kind: "text" as const, text: `\n${standard.description.trim()}` }]
+      : section.content;
+    setItems(items, { content });
+    setNotice("Standard work filled. Your own details were kept.");
+  };
+  const saveAsDefault = async () => {
+    const defaults = library.data?.defaults;
+    if (!defaults) return;
+    setSaving(true);
+    try {
+      await addendumLibraryApi.saveDefaults({
+        ...defaults,
+        workDefaults: {
+          ...defaults.workDefaults,
+          [type.id]: {
+            description: section.content.slice(2).map((part) => (part.kind === "text" ? part.text : "")).join("").trim(),
+            items: section.items.map((item) => ({
+              name: item.name,
+              description: itemText(item),
+              ...(type.groups.some((group) => group.id === item.id) ? { scopeGroupId: item.id } : {}),
+            })),
+          },
+        },
+      });
+      await library.reload();
+      setNotice("Saved as the company default for future scopes.");
+    } catch {
+      setNotice("Could not save the company default. Reload the page and try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <section className="scope-changes" aria-label={`Included changes for ${type.name}`}>
+      <h4>Included changes ({section.items.length})</h4>
+      <div className="scope-changes-actions">
+        {standard && <OutlineButton disabled={library.loading} onClick={autoFill}>Auto fill standard wording</OutlineButton>}
+        {library.data?.canManageDefaults && (
+          <OutlineButton disabled={saving || !section.items.length} onClick={() => void saveAsDefault()}>Save as company default</OutlineButton>
+        )}
+      </div>
+      {notice && <p role="status">{notice}</p>}
+      <div className={addendumScopeBuilderStyles.groups}>
+        {type.groups.map((group) => {
+          const item = section.items.find((row) => row.id === group.id);
+          const text = item ? itemText(item) : "";
+          const specification = standard?.items.find((row) => row.scopeGroupId === group.id)?.description;
+          return (
+            <div key={group.id} className={`${addendumScopeBuilderStyles.group} ${item ? addendumScopeBuilderStyles.selected : ""}`}>
+              <CheckboxChoice
+                className={addendumScopeBuilderStyles.checkbox}
+                checked={Boolean(item)}
+                onClick={() => setItems(item
+                  ? section.items.filter((row) => row.id !== group.id)
+                  : [...section.items, withText({ id: group.id, name: group.label, content: [] }, UNDECIDED)])}
+              >
+                {group.label}
+              </CheckboxChoice>
+              {item && (
+                <>
+                  <Select
+                    ariaLabel={`${group.label} details`}
+                    value={specification && text === specification ? "__standard__" : group.options.includes(text) ? text : "__custom__"}
+                    options={[
+                      ...(specification ? [{ value: "__standard__", label: company ? "Company specification" : "Manual specification" }] : []),
+                      ...group.options.map((option) => ({ value: option, label: option })),
+                      { value: "__custom__", label: "Write my own details" },
+                    ]}
+                    onChange={(option) => patchItem(item.id, (row) => withText(row,
+                      option === "__custom__" ? "" : option === "__standard__" ? specification ?? "" : option ?? ""))}
+                  />
+                  <Textarea
+                    label={`${group.label} specification`}
+                    placeholder="Quantities, sizes, material, color or other agreed details"
+                    value={text}
+                    rows={2}
+                    maxLength={3000}
+                    onChange={(event) => patchItem(item.id, (row) => withText(row, event.target.value))}
+                  />
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {section.items.filter((item) => !type.groups.some((group) => group.id === item.id)).map((item) => (
+        <div key={item.id} className={addendumScopeBuilderStyles.customField}>
+          <TextField label="Custom change" value={item.name} maxLength={200} onChange={(event) => patchItem(item.id, (row) => ({ ...row, name: event.target.value }))} />
+          <Textarea label="Change details" value={itemText(item)} rows={2} maxLength={3000} onChange={(event) => patchItem(item.id, (row) => withText(row, event.target.value))} />
+          <OutlineButton onClick={() => setItems(section.items.filter((row) => row.id !== item.id))}>Remove change</OutlineButton>
+        </div>
+      ))}
+      <OutlineButton disabled={section.items.length >= 100} onClick={() => setItems([...section.items, { id: scopeId(), name: "", content: [] }])}>
+        Add a custom change
+      </OutlineButton>
+    </section>
+  );
+}
+
 // ScopeOfWorkBuilder
 function ScopeOfWorkBuilder({
   value,
@@ -6388,7 +6560,45 @@ function ScopeOfWorkBuilder({
   useEffect(() => {
     void load();
   }, []);
-  const visible = templates.filter((t) => t.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const [showAll, setShowAll] = useState(false);
+  const library = useAddendumLibrary();
+  const [packages, setPackages] = useState<{ id: string; name: string; description: string }[]>([]);
+  const [packageError, setPackageError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api
+      .get("/job-addendums/scope-packages")
+      .then(({ data }) => active && setPackages(data.items ?? []))
+      .catch(() => active && setPackageError(true));
+    return () => {
+      active = false;
+    };
+  }, []);
+  const search = query.trim().toLocaleLowerCase();
+  const matches = (name: string) => name.toLocaleLowerCase().includes(search);
+  const visible = templates.filter((t) => matches(t.name));
+  const services = (library.data?.defaults.services ?? []).filter((service) => matches(`${service.name} ${service.category}`));
+  // The order never changes, so a press cannot move the next job away from the finger.
+  const workTypes = SCOPE_WORK_TYPES.filter((type, index) => (search ? matches(type.name) : showAll || index < COMMON_WORK_TYPES));
+  const full = value.length >= MAX_JOBS;
+  const addButton = (source: string, name: string, label: ReactNode, create: () => ScopeInstance) => {
+    const count = value.filter((row) => row.sourceTemplateId === source).length;
+    return (
+      <button
+        key={source}
+        type="button"
+        disabled={disabled || full}
+        aria-label={`Add ${name}${count ? `, added ${count === 1 ? "once" : `${count} times`}` : ""}`}
+        onClick={() => {
+          setRemoved(null);
+          onChange([...value, create()]);
+        }}
+      >
+        {label}
+        {count > 0 && <small>✓{count > 1 && ` ${count}`}</small>}
+      </button>
+    );
+  };
   const update = (id: string, patch: Partial<ScopeInstance>) =>
     onChange(value.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   const errors = validateScopeInstances(value, { final: true });
@@ -6399,6 +6609,24 @@ function ScopeOfWorkBuilder({
         <p className={scopeEditorStyles.hint}>
           Add all the jobs first, then fill in each one below. Changes here apply only to this scope.
         </p>
+        {full && <p role="status">A scope of work can include up to {MAX_JOBS} jobs. Remove one before adding another.</p>}
+        {packages.length > 0 && (
+          <Select
+            label="Reuse saved work"
+            placeholder="Choose a saved description"
+            value={null}
+            options={packages.map((saved) => ({ value: saved.id, label: saved.name }))}
+            onChange={(id) => {
+              const saved = packages.find((row) => row.id === id);
+              if (!saved || full) return;
+              setRemoved(null);
+              onChange([...value, createJob(`saved-work-${saved.id}`, saved.name, saved.description)]);
+            }}
+          />
+        )}
+        {packageError && <p role="status">Saved work could not load. You can still add the jobs below.</p>}
+        <SearchInput value={query} onChange={setQuery} placeholder="Find a job" ariaLabel="Find a job" />
+        <h4>Your templates</h4>
         {loading ? (
           <p role="status">Loading Project Templates…</p>
         ) : error ? (
@@ -6419,30 +6647,31 @@ function ScopeOfWorkBuilder({
           </p>
         ) : (
           <>
-            {templates.length > 8 && (
-              <SearchInput value={query} onChange={setQuery} placeholder="Find a job" ariaLabel="Find a job" />
-            )}
+            {visible.length === 0 && <p className={scopeEditorStyles.hint}>No template matches your search.</p>}
             <div className="scope-add-jobs">
-              {visible.map((template) => {
-                const count = value.filter((row) => row.sourceTemplateId === template.id).length;
-                return (
-                  <button
-                    key={template.id}
-                    type="button"
-                    disabled={disabled}
-                    aria-label={`Add ${template.name}`}
-                    onClick={() => {
-                      setRemoved(null);
-                      onChange([...value, createScopeInstance(template)]);
-                    }}
-                  >
-                    <span>+ {template.name}</span>
-                    {count > 0 && <small>{count === 1 ? "Added" : `Added ${count} times`}</small>}
-                  </button>
-                );
-              })}
+              {visible.map((template) => addButton(template.id, template.name, <span>+ {template.name}</span>, () => createScopeInstance(template)))}
             </div>
           </>
+        )}
+        {services.length > 0 && (
+          <>
+            <h4>Company services</h4>
+            <div className="scope-add-jobs">
+              {services.map((service) => addButton(`service-${service.id}`, service.name, <span>+ {service.name}</span>,
+                () => createJob(`service-${service.id}`, service.name, service.description)))}
+            </div>
+          </>
+        )}
+        <h4>Work types</h4>
+        {workTypes.length === 0 && <p className={scopeEditorStyles.hint}>No work type matches your search.</p>}
+        <div className="scope-add-jobs">
+          {workTypes.map((type) => addButton(`${WORK_TYPE_SOURCE}${type.id}`, type.name, <ScopeWorkTypeLabel id={type.id} name={type.name} />,
+            () => createJob(`${WORK_TYPE_SOURCE}${type.id}`, type.name)))}
+        </div>
+        {!search && (
+          <OutlineButton className="scope-show-all" aria-expanded={showAll} onClick={() => setShowAll((shown) => !shown)}>
+            {showAll ? "Show fewer work types" : `Show all ${SCOPE_WORK_TYPES.length} work types`}
+          </OutlineButton>
         )}
       </section>
       {value.length > 0 && (
@@ -6468,6 +6697,7 @@ function ScopeOfWorkBuilder({
               const index = value.findIndex((row) => row.id === id);
               const instance = value[index];
               if (!instance) return null;
+              const type = jobWorkType(instance);
               return (
                 <div className="scope-job-form">
                   <ScopeVariableForm
@@ -6476,6 +6706,7 @@ function ScopeOfWorkBuilder({
                     disabled={disabled}
                     onChange={(values) => update(instance.id, { values })}
                   />
+                  {type && <WorkTypeJob key={instance.id} instance={instance} type={type} onChange={(definition) => update(instance.id, { definition })} />}
                   <Textarea
                     label={`Scope wording · ${instance.sourceTemplateName}`}
                     value={renderScopeInstances([instance])}
@@ -6485,7 +6716,9 @@ function ScopeOfWorkBuilder({
                     disabled={disabled}
                   />
                   <p className={scopeEditorStyles.hint}>
-                    This is what the customer will read. Wording you edit here stays when you change the details above.
+                    {instance.textOverride === undefined
+                      ? "This is what the customer will read. Wording you edit here stays when you change the details above."
+                      : "You edited this wording, so changes to the details above do not update it."}
                   </p>
                   <div className={scopeEditorStyles.row}>
                     {instance.textOverride !== undefined && (
@@ -6541,7 +6774,10 @@ function AddendumWork({ st, set }: { st: WizardState & {scopeDescriptionEdited?:
   // Prices live on the projects, so keep removed ones: Undo then restores a job with its price.
   const knownProjects = useRef(new Map<string, WizardState["projects"][number]>());
   st.projects.forEach((project) => knownProjects.current.set(project.id, project));
-  const structuredScope = st.scopeInstances !== undefined;
+  // Older drafts that already have jobs keep the editor they were written in, so no detail or price is lost.
+  // Decided when the step opens: removing the last job must not swap the editor and lose Undo.
+  const [hadOlderJobs] = useState(st.projects.length > 0);
+  const structuredScope = st.scopeInstances !== undefined || !(hadOlderJobs || st.projects.length > 0);
   const jobsWording = structuredDescription(st.projects);
   // A saved description that the selected jobs did not generate was written by a person.
   const ownDescription = Boolean(st.scopeDescriptionEdited)

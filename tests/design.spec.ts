@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { continueTo, expectStep, fillScope, goToStep, openScope, savedScope, startFromTemplate, WORKSPACE } from "./helpers";
+import { continueTo, expectStep, fillScope, goToStep, openOlderDraft, openScope, savedScope, startFromTemplate, WORKSPACE } from "./helpers";
 
 test("the header always says which scope is open, for whom and in what state", async ({ page }) => {
   await startFromTemplate(page, "Interior painting");
@@ -44,7 +44,12 @@ test("a scope opens from anywhere on its row, and stays a real link", async ({ p
   await expect(link).toHaveAttribute("href", /addendum=sample-draft/);
   const row = page.getByRole("listitem").filter({ has: link });
   const box = (await row.boundingBox())!;
-  await row.click({ position: { x: box.width - 12, y: box.height - 8 } });
+  // The corner away from Delete, and then the status itself.
+  await row.click({ position: { x: box.width - 12, y: 8 } });
+  await expectStep(page, "Customer");
+  await page.goto(WORKSPACE);
+  const status = (await row.getByText("Draft", { exact: true }).boundingBox())!;
+  await page.mouse.click(status.x + status.width / 2, status.y + status.height / 2);
   await expectStep(page, "Customer");
 });
 
@@ -141,7 +146,9 @@ test("the title comes first, then who the scope is for", async ({ page }) => {
 
 test.describe("Work & dates is one page", () => {
   const MAPLE = "Maple Street repaint";
-  const jobTypes = (page: Page) => page.getByRole("group", { name: "Choose job types" });
+  const olderJob = (name: string, description: string) => ({
+    id: `work-${name}`, workTypeId: name.toLowerCase(), name, description, items: [], pullSubJobs: false, subJobItemIds: [],
+  });
   const payload = async (page: Page, title: string) => (await savedScope(page, title))?.payload;
 
   test("work, wording and dates are together, and only the footer continues", async ({ page }) => {
@@ -155,8 +162,8 @@ test.describe("Work & dates is one page", () => {
   test("several jobs can be chosen without the page or the list moving", async ({ page }) => {
     await openScope(page, MAPLE);
     await goToStep(page, "Work & dates");
-    const flooring = jobTypes(page).getByRole("button", { name: "Flooring", exact: true });
-    const roofing = jobTypes(page).getByRole("button", { name: "Roofing", exact: true });
+    const flooring = page.getByRole("button", { name: "Add Flooring" });
+    const roofing = page.getByRole("button", { name: "Add Roofing" });
     // Both buttons must be clear of the footer, so that only the app could move the page.
     await roofing.evaluate((button) => button.scrollIntoView({ block: "center" }));
     const before = { flooring: await flooring.boundingBox(), roofing: await roofing.boundingBox() };
@@ -173,39 +180,37 @@ test.describe("Work & dates is one page", () => {
   test("details are filled job by job and saved with the right job", async ({ page }) => {
     await openScope(page, MAPLE);
     await goToStep(page, "Work & dates");
-    await jobTypes(page).getByRole("button", { name: "Flooring", exact: true }).click();
-    await jobTypes(page).getByRole("button", { name: "Roofing", exact: true }).click();
+    await page.getByRole("button", { name: "Add Flooring" }).click();
+    await page.getByRole("button", { name: "Add Roofing" }).click();
     const details = page.getByRole("region", { name: "Job details" });
-    await page.getByLabel("Flooring description").fill("Lay oak planks");
+    const area = page.getByLabel("Work area");
+    await area.fill("Hallway");
     await details.getByRole("button", { name: /^2 Roofing/ }).click();
-    await expect(page.getByLabel("Flooring description")).toBeHidden();
-    await page.getByLabel("Roofing description").fill("Replace shingles");
+    await expect(area).toHaveValue("");
+    await area.fill("Garage roof");
     await details.getByRole("button", { name: /^1 Flooring/ }).click();
-    await expect(page.getByLabel("Flooring description")).toHaveValue("Lay oak planks");
+    await expect(area).toHaveValue("Hallway");
     await expect
       .poll(() => payload(page, MAPLE))
-      .toMatchObject({ projects: [{ description: "Lay oak planks" }, { description: "Replace shingles" }] });
+      .toMatchObject({ scopeInstances: [{ values: { area: "Hallway" } }, { values: { area: "Garage roof" } }] });
   });
 
   test("a job removed by mistake comes back with its details", async ({ page }) => {
     await openScope(page, MAPLE);
     await goToStep(page, "Work & dates");
-    const flooring = jobTypes(page).getByRole("button", { name: "Flooring", exact: true });
-    await flooring.click();
-    await page.getByLabel("Flooring description").fill("Lay oak planks");
-    await flooring.click();
-    await expect(page.getByLabel("Flooring description")).toBeHidden();
+    await page.getByRole("button", { name: "Add Flooring" }).click();
+    await page.getByLabel("Work area").fill("Hallway");
+    await page.getByRole("button", { name: "Remove job" }).click();
+    await expect(page.getByLabel("Work area")).toBeHidden();
     await page.getByRole("button", { name: "Undo" }).click();
-    await expect(page.getByLabel("Flooring description")).toHaveValue("Lay oak planks");
+    await expect(page.getByLabel("Work area")).toHaveValue("Hallway");
   });
 
-  test("own wording is replaced by the jobs' wording only after a confirmation", async ({ page }) => {
-    await openScope(page, MAPLE);
+  test("an older draft that already has jobs keeps them and its own wording", async ({ page }) => {
+    await openOlderDraft(page, [olderJob("Flooring", "Lay oak planks")]);
     await goToStep(page, "Work & dates");
     const wording = page.getByLabel("Scope wording");
-    await expect(wording).toHaveValue(/apply two finish coats/);
-    await jobTypes(page).getByRole("button", { name: "Flooring", exact: true }).click();
-    await page.getByLabel("Flooring description").fill("Lay oak planks");
+    await expect(page.getByLabel("Flooring description")).toHaveValue("Lay oak planks");
     await expect(wording).toHaveValue(/apply two finish coats/);
     await page.getByRole("button", { name: "Use wording from the jobs" }).click();
     const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
@@ -213,6 +218,10 @@ test.describe("Work & dates is one page", () => {
     await expect(wording).toHaveValue("1. Flooring\nLay oak planks\n");
     await page.getByLabel("Flooring description").fill("Lay walnut planks");
     await expect(wording).toHaveValue(/Lay walnut planks/);
+    // Removing the last job must not swap the menu and lose Undo.
+    await page.getByRole("button", { name: "Remove job" }).click();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByLabel("Flooring description")).toHaveValue("Lay walnut planks");
   });
 
   test("a scope from a template takes more jobs in one press each", async ({ page }) => {
@@ -294,7 +303,7 @@ test.describe("Payments is one page", () => {
     await expect(total).toBeVisible();
     await expect(overview(page)).toContainText("To be confirmed");
     await goToStep(page, "Work & dates");
-    await page.getByRole("button", { name: "Flooring", exact: true }).click();
+    await page.getByRole("button", { name: "Add Flooring" }).click();
     await goToStep(page, "Payments");
     await page.getByLabel("Price for Flooring").fill("950");
     await expect(overview(page)).toContainText("$950.00");
@@ -347,10 +356,10 @@ test.describe("Job list and finish date", () => {
   });
 
   test("jobs of an older draft can be reordered without closing the open one", async ({ page }) => {
-    await openScope(page, "Maple Street repaint");
+    await openOlderDraft(page, ["Flooring", "Roofing"].map((name) => ({
+      id: `work-${name}`, workTypeId: name.toLowerCase(), name, items: [], pullSubJobs: false, subJobItemIds: [],
+    })));
     await goToStep(page, "Work & dates");
-    await page.getByRole("button", { name: "Flooring", exact: true }).click();
-    await page.getByRole("button", { name: "Roofing", exact: true }).click();
     await page.getByLabel("Flooring description").fill("Lay oak planks");
     await page.getByRole("button", { name: "Move Roofing up" }).click();
     await expect(page.getByLabel("Flooring description")).toHaveValue("Lay oak planks");
@@ -375,6 +384,24 @@ test.describe("Job list and finish date", () => {
     await expect(finish).toBeHidden();
     await expect.poll(() => payload(page, "Maple Street repaint")).toMatchObject({ scheduledEnd: "" });
   });
+});
+
+test("status and delete sit beside the details and do not add a line to a row", async ({ page }) => {
+  await page.goto(WORKSPACE);
+  for (const title of ["Maple Street repaint", "Cedar Lane flooring"]) {
+    const row = page.getByRole("listitem").filter({ hasText: title });
+    const updated = (await row.getByText(/^Updated/).boundingBox())!;
+    const status = (await row.getByText(/^(Draft|Ready to send)$/).boundingBox())!;
+    const remove = page.getByRole("button", { name: `Delete ${title}` });
+    const button = (await remove.boundingBox())!;
+    expect(status.y).toBeLessThan(updated.y + updated.height);
+    expect(button.y).toBeLessThan(updated.y + updated.height);
+    expect(status.x).toBeGreaterThanOrEqual(updated.x + updated.width);
+    expect(button.x).toBeGreaterThanOrEqual(status.x + status.width);
+    expect(button.width).toBeGreaterThanOrEqual(44);
+    expect(button.height).toBeGreaterThanOrEqual(44);
+    await expect(remove).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+  }
 });
 
 test.describe("Deleting a scope", () => {
@@ -415,5 +442,79 @@ test.describe("Deleting a scope", () => {
     await expect(page.getByRole("button", { name: "Delete scope of work" })).toHaveCount(0);
     await startFromTemplate(page, "Interior painting");
     await expect(page.getByRole("button", { name: "Delete scope of work" })).toHaveCount(0);
+  });
+});
+
+test.describe("One work menu for every scope", () => {
+  const MAPLE = "Maple Street repaint";
+  const payload = async (page: Page, title: string) => (await savedScope(page, title))?.payload;
+  const menu = async (page: Page) => {
+    await expect(page.getByRole("button", { name: "Add Interior painting" })).toBeVisible();
+    await page.getByRole("button", { name: /^Show all 30/ }).click();
+    return page.getByRole("button", { name: /^Add / }).evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
+  };
+
+  test("new and existing scopes offer the same templates and 30 work types", async ({ page }) => {
+    await openScope(page, MAPLE);
+    await goToStep(page, "Work & dates");
+    await expect(page.getByLabel("Describe the work")).toHaveValue("Prepare interior walls and apply two finish coats.");
+    const existing = await menu(page);
+    await page.goto(WORKSPACE);
+    await page.getByRole("button", { name: "New scope of work" }).click();
+    await page.getByLabel("First name").fill("Robin");
+    await continueTo(page, "Work & dates");
+    expect(await menu(page)).toEqual(existing);
+    expect(existing.filter((name) => name !== "Add a custom change")).toHaveLength(33);
+    await page.getByLabel("Find a job").fill("sol");
+    await expect(page.getByRole("button", { name: /^Add / })).toHaveCount(1);
+  });
+
+  test("a work type takes a work area and its included changes into the document", async ({ page }) => {
+    await openScope(page, MAPLE);
+    await goToStep(page, "Work & dates");
+    await page.getByRole("button", { name: "Add Kitchen remodeling" }).click();
+    const job = page.getByRole("region", { name: "Job details" });
+    await expect(job.getByRole("button", { name: /^1 Kitchen remodeling Details missing/ })).toBeVisible();
+    await page.getByLabel("Work area").fill("Main kitchen");
+    await expect(job.getByRole("button", { name: /^1 Kitchen remodeling Main kitchen/ })).toBeVisible();
+    await job.getByRole("checkbox", { name: "Countertops" }).click();
+    await job.getByLabel("Countertops specification").fill("White quartz");
+    await job.getByRole("checkbox", { name: "Appliances" }).click();
+    await job.getByRole("checkbox", { name: "Appliances" }).click();
+    await job.getByRole("button", { name: "Add a custom change" }).click();
+    await job.getByLabel("Custom change").fill("Pantry");
+    await job.getByLabel("Change details").fill("Build two shelves");
+    const text = "Kitchen remodeling\nWork area: Main kitchen\nCountertops: White quartz\nPantry: Build two shelves";
+    await expect
+      .poll(() => payload(page, MAPLE))
+      .toMatchObject({ description: `${text}\n\nPrepare interior walls and apply two finish coats.`, overrideValue: "1800" });
+    await page.reload();
+    await goToStep(page, "Work & dates");
+    await expect(job.getByLabel("Countertops specification")).toHaveValue("White quartz");
+    await expect(page.getByLabel("Scope wording · Kitchen remodeling")).toHaveValue(text);
+    await goToStep(page, "Review");
+    await page.getByRole("button", { name: "Create scope of work" }).click();
+    await expect(page.getByRole("button", { name: "Send to customer" })).toBeVisible();
+  });
+
+  test("a document cannot be created while a work area is missing", async ({ page }) => {
+    await openScope(page, MAPLE);
+    await goToStep(page, "Work & dates");
+    await page.getByRole("button", { name: "Add Roofing" }).click();
+    await expect(page.getByText("Roofing: Work area is required.")).toBeVisible();
+    await goToStep(page, "Review");
+    await expect(page.getByRole("button", { name: "Create scope of work" })).toBeDisabled();
+  });
+
+  test("standard wording fills only what is still open", async ({ page }) => {
+    await openScope(page, MAPLE);
+    await goToStep(page, "Work & dates");
+    await page.getByRole("button", { name: "Add Kitchen remodeling" }).click();
+    const job = page.getByRole("region", { name: "Job details" });
+    await job.getByRole("checkbox", { name: "Countertops" }).click();
+    await job.getByLabel("Countertops specification").fill("White quartz");
+    await job.getByRole("button", { name: "Auto fill standard wording" }).click();
+    await expect(job.getByLabel("Countertops specification")).toHaveValue("White quartz");
+    expect(await job.getByRole("checkbox", { checked: true }).count()).toBeGreaterThan(1);
   });
 });

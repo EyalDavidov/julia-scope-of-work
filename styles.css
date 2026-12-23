@@ -198,7 +198,9 @@ html:has(.addendum-wizard) { scroll-padding: 88px 0 96px; }
 .studio.addendums-studio .addendums-landing .addendum-row-title::after { content: ""; position: absolute; inset: 0; pointer-events: auto; }
 .studio.addendums-studio .addendums-landing .addendum-row-title:focus-visible { outline: 0; }
 .studio.addendums-studio .addendums-landing .addendum-row-title:focus-visible::after { outline: 2px solid var(--studio-accent); outline-offset: -2px; }
-.studio.addendums-studio .addendums-landing .addendum-row-actions > :not(.studio-pill) { position: relative; z-index: 1; }
+/* A press on the status reaches the link under it; the buttons keep their own presses. */
+.studio.addendums-studio .addendums-landing .addendum-row-actions { pointer-events: none; }
+.studio.addendums-studio .addendums-landing .addendum-row-actions > :not(.studio-pill) { position: relative; z-index: 1; pointer-events: auto; }
 .studio.addendums-studio .addendums-landing .addendums-list small { font-size: 13px; }
 
 .studio.addendums-studio .addendums-landing :is(.scope-template-card span, .addendum-gallery [role="status"]) { font-size: 13px; }
@@ -238,6 +240,7 @@ html:has(.addendum-wizard) { scroll-padding: 88px 0 96px; }
   background: var(--studio-surface);
 }
 .studio.addendums-studio .scope-card h3 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
+.studio.addendums-studio .scope-card h4 { margin: 8px 0 0; font-size: 15px; }
 .studio.addendums-studio .scope-card p { margin: 0; font-size: 14px; line-height: 1.6; }
 .studio.addendums-studio .scope-card > button,
 .studio.addendums-studio .scope-job-form > button { justify-self: start; }
@@ -269,7 +272,13 @@ html:has(.addendum-wizard) { scroll-padding: 88px 0 96px; }
 .studio.addendums-studio .scope-add-jobs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .studio.addendums-studio .scope-add-jobs button:hover { border-color: var(--studio-accent); }
 .studio.addendums-studio .scope-add-jobs button:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 2px; }
-.studio.addendums-studio .scope-add-jobs small { flex-shrink: 0; font-size: 13px; color: var(--studio-text-soft); }
+.studio.addendums-studio .scope-add-jobs small { flex-shrink: 0; font-size: 14px; font-weight: 700; color: var(--studio-accent-text); }
+.studio.addendums-studio .scope-add-jobs svg { color: var(--studio-accent-text); }
+
+.studio.addendums-studio .scope-changes { display: grid; gap: 12px; min-width: 0; }
+.studio.addendums-studio .scope-changes h4 { margin: 0; }
+.studio.addendums-studio .scope-changes-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.studio.addendums-studio .scope-changes > button { justify-self: start; }
 
 /* Undo stays in view above the footer, wherever the job was removed. */
 .studio.addendums-studio .scope-job-removed { position: sticky; bottom: 88px; z-index: 3; background: var(--studio-surface); box-shadow: 0 4px 16px #0000001f; }
@@ -343,7 +352,11 @@ html:has(.addendum-wizard) { scroll-padding: 88px 0 96px; }
   .studio.addendums-studio .scope-card { padding: 16px; }
   .studio.addendums-studio .scope-work .scope-picker [role="group"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .studio.addendums-studio .scope-picker [role="group"] button { padding: 10px; font-size: 14px; }
-  .studio.addendums-studio :is(.scope-add-jobs, .scope-dates) { grid-template-columns: minmax(0, 1fr); }
+  .studio.addendums-studio .scope-dates { grid-template-columns: minmax(0, 1fr); }
+  .studio.addendums-studio .scope-add-jobs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .studio.addendums-studio .scope-add-jobs button { position: relative; padding: 10px; font-size: 14px; }
+  /* In the corner, so adding a job cannot make its button taller. */
+  .studio.addendums-studio .scope-add-jobs small { position: absolute; top: 4px; right: 8px; font-size: 13px; }
   .studio.addendums-studio .scope-jobs { grid-template-columns: minmax(0, 1fr); }
   .studio.addendums-studio :is(.scope-job-row, .scope-job-body) { grid-column: 1; grid-row: auto; }
   /* The open job and its form read as one darker box, apart from the closed jobs. */
@@ -389,7 +402,17 @@ html:has(.addendum-wizard) { scroll-padding: 88px 0 96px; }
 .studio.addendums-studio :is(.scope-delete, .scope-remove):hover { background: var(--studio-red-soft); }
 .studio.addendums-studio .scope-delete { min-width: 44px; padding: 0; justify-content: center; }
 .studio.addendums-studio .scope-header-actions { display: flex; flex-shrink: 0; gap: 8px; }
-.studio.addendums-studio .addendums-landing .addendum-row-actions { display: flex; align-items: center; gap: 12px; }
+.studio.addendums-studio .addendums-landing .addendum-row-actions { display: flex; align-items: center; gap: 4px; }
+/* In a list the icon is enough. The button keeps its full touch size around it. */
+.studio.addendums-studio .addendums-landing .scope-delete { width: 44px; min-height: 44px; border-color: transparent; background: none; box-shadow: none; }
+.studio.addendums-studio .addendums-landing .scope-delete:hover { background: var(--studio-red-soft); }
+@media (max-width: 700px) {
+  /* Status and delete share the last line of the row. Without the file icon there is room for both. */
+  .studio.addendums-studio .addendums-landing .addendum-record-icon { display: none; }
+  .studio.addendums-studio .addendums-landing .addendums-list li > .addendum-row-actions { position: absolute; right: 6px; bottom: 4px; }
+  .studio.addendums-studio .addendums-landing .addendums-list li > .addendum-row-actions > .studio-pill:last-child { margin: 10px 8px 10px 0; }
+  .studio.addendums-studio .addendums-landing .addendums-list small { display: block; width: fit-content; max-width: calc(100vw - 260px); margin-top: 8px; }
+}
 .studio.addendums-studio #addendums-documents-heading:focus { outline: none; }
 
 /* ---------- Logo ---------- */

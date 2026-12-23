@@ -217,7 +217,7 @@ test("B5: choosing a job keeps the description that was already written", async 
   await openScope(page, "Maple Street repaint");
   const written = "Prepare interior walls and apply two finish coats.";
   await goToStep(page, "Work & dates");
-  await page.getByRole("button", { name: "Flooring", exact: true }).click();
+  await page.getByRole("button", { name: "Add Flooring" }).click();
 
   await expect
     .poll(async () => (await savedScope(page, "Maple Street repaint"))?.payload)

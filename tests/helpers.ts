@@ -59,6 +59,42 @@ export async function openScope(page: Page, title: string) {
   await expectStep(page, "Customer");
 }
 
+/**
+ * Opens Maple Street with jobs in the older format, which new scopes no longer create.
+ * An edit comes first, because the app stores its samples only once something is saved.
+ */
+export async function openOlderDraft(page: Page, projects: Record<string, unknown>[]) {
+  const title = "Maple Street repaint";
+  await openScope(page, title);
+  await page.getByLabel("Last name").fill("Older");
+  await expect.poll(async () => (await savedScope(page, title))?.payload).toMatchObject({ lastName: "Older" });
+  await page.goto("about:blank");
+  await page.goto(WORKSPACE);
+  await page.evaluate(
+    ([wanted, jobs]) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("julia-scope-exercise", 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const change = open.result.transaction("workspace", "readwrite");
+          const store = change.objectStore("workspace");
+          const read = store.get("demo");
+          read.onsuccess = () => {
+            read.result.scopes.find((scope: SavedScope) => scope.title === wanted).payload.projects = jobs;
+            store.put(read.result, "demo");
+          };
+          change.onabort = () => reject(change.error);
+          change.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+        };
+      }),
+    [title, projects] as const,
+  );
+  await openScope(page, title);
+}
+
 /** Fills a scope and stops on Document, the first step where the PDF is generated. */
 export async function fillScope(page: Page, details: { title: string; firstName: string; email: string; price: string }) {
   await startFromTemplate(page, "Interior painting");

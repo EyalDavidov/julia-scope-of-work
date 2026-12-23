@@ -18,6 +18,10 @@
 - **Deleting goes to the local store directly.** The exercise API has no delete. The code is one small function, `deleteScope`, that checks the status and revision. A real product needs a server endpoint for it.
 - **A finish date is asked for only when there is one.** Clearing the "Set a finish date" checkbox also clears the stored date.
 
+- **One work menu for every scope.** Before, a new scope offered only the 3 company templates, while an existing sample offered 30 work types, because the two are saved in different formats. Now both offer the templates and the 30 work types, and every job has a required work area.
+- **Jobs chosen from the work types are saved in the template format.** Wording, prices and the PDF then have one source. The alternative, keeping both formats in one scope, would give two sources for each.
+- **Older drafts that already have jobs keep their previous editor**, without a work area field. Converting them could change wording or prices that were already agreed.
+- **Pressing a job always adds one.** The same job may be needed in two areas. Removing is done from the job itself, with Undo.
 ## Fixed bugs
 
 ### B1. Opening a saved scope changes it
