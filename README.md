@@ -1,27 +1,62 @@
-# Julia AI | Frontend engineering and QA exercise
+# Scope of Work redesign
 
-The starter is Julia AI’s Scope of Work workspace, extracted into a standalone Next.js and TypeScript project. Use Node.js 22.13 or newer. Run `npm ci`, then `npm run dev`, and open the local URL printed by Next.js. You can install dependencies before starting the timer. From first opening the workspace, you have **2 hours total**, including QA notes and your recording.
+My submission for the Julia AI frontend and QA exercise. A project manager prepares a renovation scope on a laptop, returns to it on a phone, and sends the client a PDF.
 
-A project manager assembles a renovation scope on a laptop, then revisits it on a phone at the job site. Try the workflow end to end. Start with a project template, choose a fictional customer, adjust work and dates, review payment and document settings, and prepare the client PDF. Sending simulates delivery in this browser. Saved drafts and settings survive refresh. You can also start a blank scope or reopen a sample.
+QA notes, fixed bugs and open issues are in [REVIEW.md](REVIEW.md).
 
-**Redesign the full Scope of Work flow in the supplied app.** Start at the workspace where the manager chooses a template or reopens a draft. Carry the redesign through Customer, Work & dates, Payments, Document, and Review, including the client PDF preview and simulated send. On both desktop and phone, make it easy to see which scope you’re editing, what to do next, and how to go back and change a detail. Support touch and keyboard use throughout.
+## Run it
 
-We intentionally introduced bugs in the starter. Explore the workflow, reproduce the issues you find, and fix them. Retest each fix using the same steps. If time runs short, prioritize by user impact and record any open issues in `REVIEW.md`.
+Use Node.js 22.13 or newer.
 
-The Scope of Work UI is in `ScopeOfWork.tsx`. Start with `AddendumsWorkspace` for the landing page and `AddendumWizard` for the five steps. The file also contains the step panels, template picker, and PDF viewer. Edit `ScopeOfWork.tsx` for the workflow and `styles.css` for styling. Shared controls, baseline styles, and fixtures are bundled in a local dependency. Fictional templates, customers and documents run locally, with no credentials or backend setup.
+```sh
+npm ci
+npm run dev
+```
 
-## Use the 2 hours
+Open the local URL that Next.js prints. Everything runs in the browser, with no credentials or backend. To start over with the sample data, clear the site data for that URL.
 
-A suggested split is 15 minutes to try the starter, 65 to redesign and implement, 25 to exercise your changes, and 15 to write up and record. Stop at 2 hours and submit what you have. Use your judgment about where to spend the most time. It’s fine to submit unfinished work when the timer ends. Questions are welcome by reply email. For small ambiguities, make a judgment and tell us your assumption.
+To run the checks:
 
-## What to send
+```sh
+npx playwright install chromium   # once
+npm test                          # 1440x900 and 390x844
+npm run typecheck
+```
 
-Reply to the invitation email with a repository link and a viewable recording link. A private repository shared with the sender is fine. Include your source and commit as you work.
+The tests use the app on port 3000, and start it if it is not running.
 
-1. **README.** Give launch instructions, your main design trade-off, elapsed time, and what you would tackle next. AI tools are welcome. Say which tools you used and where, or say that you worked without them.
-2. **QA notes.** In a short `REVIEW.md`, record the interactions and viewport sizes you actually tried. For any issue you observed, include steps, expected and observed behavior, user impact, and whether you fixed and retested it. A concise set of observations is enough.
-3. **Loom walkthrough.** Record your screen and voice in one unedited take. Aim for 3–5 minutes. Loom or another screen recorder is fine. Walk us through one scope from template selection to client preview and simulated send. Show how the flow works on desktop and at phone width. Explain what you prioritized in the 2 hours, why it mattered to the manager, and anything you didn’t finish. Show one QA check you performed and its result.
+## What changed for the manager
 
-We’ll assess how easily the manager can complete the workflow, how well the layout responds, the clarity of your code, and the evidence behind your QA conclusions. We’ll give you feedback regardless of the outcome.
+- **Which scope is this?** Every step shows the scope's title, customer, status and whether changes are saved.
+- **What is next?** The steps stay at the top and one main action stays at the bottom, on desktop and phone.
+- **How do I go back?** Any step already reached is one press away, and Review links to each part it summarizes.
+- **Work & dates and Payments are one page each.** Their inner steps and extra "next" buttons are gone.
+- **The workspace starts with recent scopes**, so a draft can be reopened on a phone without scrolling past the templates.
+- **The client PDF** keeps the line breaks of the work description and shows the job site address.
+- **Review** shows the price and explains when a missing email prevents sending.
 
-Your code stays yours and is used only to evaluate your application. Your submission and recording may be reviewed by our team and a professional evaluator bound by confidentiality. We do not share them with other candidates. We delete them within three months after the process ends.
+I also added a light and dark mode, and drafts can be deleted.
+
+## Main design trade-off
+
+I kept the five-step wizard instead of building one editing page with the PDF always beside it.
+
+The wizard guides someone through a new scope, fits a phone, and keeps the existing saving and sending logic. The cost is that a small correction may need a move between steps. Direct access to every reached step and the edit links in Review reduce that cost. A single page would make corrections faster, but it needs a new state and navigation model, with more risk of breaking saved drafts.
+
+## Elapsed time
+
+About 3.5 hours, which is over the 2 hour limit. I chose to continue past it to fix more of the bugs and finish the redesign.
+
+## What I would tackle next
+
+1. **Payment terms in the PDF.** The payment method still prints as a stored value such as "split", and the deposit has no currency.
+2. **PDF rendering at its source.** The line break and job site fixes prepare the data in `ScopeOfWork.tsx`, because the renderer is in the bundled dependency. The renderer should handle both itself. Line breaks in the signing statement and footer are still lost.
+3. **A real phone and a full keyboard-only pass.** Phone checks so far used an emulated 390x844 screen with touch.
+4. **Document on a phone.** A switch between the options and the preview, instead of scrolling between them.
+5. **Dependencies.** `npm audit` reports known issues in the supplied versions, including Next.js. I left the versions as received, because an upgrade needs its own testing.
+
+## AI tools
+
+I used Claude Code throughout: to read the code, find and reproduce bugs, write most of the code and tests, review changes, and draft this file and `REVIEW.md`. I chose the direction, decided between the proposed approaches, reported problems I found while using the app, and approved the changes before they were committed.
+
+`REVIEW.md` says for each fix whether it was checked by an automated browser or by hand.
